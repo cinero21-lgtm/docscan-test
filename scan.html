@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>docscan</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #000; color: #f2f2f2;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      overflow: hidden; overscroll-behavior: none; touch-action: none;
+    }
+    #app {
+      position: relative;
+      width: 100vw; height: 100dvh;
+      overflow: hidden; background: #000;
+    }
+    #view, #overlay, #flash {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+    }
+    #view { object-fit: cover; background: #000; }
+    #overlay { pointer-events: none; }
+    #flash { background: #fff; opacity: 0; pointer-events: none; z-index: 25; }
+    #flash.on { animation: flash .16s ease-out; }
+    @keyframes flash { 0% { opacity: .82; } 100% { opacity: 0; } }
+
+    #autoBtn {
+      position: absolute;
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      z-index: 12;
+      display: none;
+      min-width: 52px; height: 36px; padding: 0 12px;
+      border: 1px solid rgba(255,255,255,.28);
+      border-radius: 999px;
+      background: rgba(0,0,0,.38);
+      color: #ececec; font-size: 13px; font-weight: 600; letter-spacing: .02em;
+    }
+    #autoBtn.on {
+      background: rgba(52,211,153,.22);
+      border-color: rgba(52,211,153,.7);
+      color: #d1fae5;
+    }
+
+    #bar {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      z-index: 12;
+      display: none;
+      align-items: center; justify-content: space-between;
+      padding: 10px 22px calc(18px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(to top, rgba(0,0,0,.62) 0%, rgba(0,0,0,.18) 62%, transparent 100%);
+    }
+    #thumbBtn {
+      width: 48px; height: 48px; padding: 0; position: relative;
+      border: 1.5px solid rgba(255,255,255,.38);
+      border-radius: 8px; background: rgba(255,255,255,.06);
+      overflow: visible;
+    }
+    #thumbBtn.empty { border-style: dashed; }
+    .thumb-frame {
+      display: block; width: 100%; height: 100%;
+      overflow: hidden; border-radius: 6px; background: #101010;
+    }
+    .thumb-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #badge {
+      position: absolute; right: -7px; top: -7px;
+      min-width: 18px; height: 18px; padding: 0 5px;
+      border-radius: 999px; background: #f4f4f4; color: #111;
+      font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+      display: none;
+    }
+    #shutter {
+      width: 78px; height: 78px; padding: 0; border-radius: 50%;
+      border: 4px solid #fff; background: transparent; position: relative;
+    }
+    #shutter > i {
+      display: block; position: absolute; inset: 6px; border-radius: 50%; background: #fff;
+    }
+    #shutter:active > i { transform: scale(.9); background: #e4e4e4; }
+    #shutter[disabled] { opacity: .45; }
+    #pdfBtn {
+      min-width: 48px; height: 48px; padding: 0 8px;
+      border: 0; border-radius: 12px;
+      background: rgba(255,255,255,.1); color: rgba(255,255,255,.35);
+      font-size: 11px; font-weight: 700; letter-spacing: .04em;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    }
+    #pdfBtn.active { background: #f3f3f3; color: #111; }
+    #pdfBtn[disabled] { opacity: .45; }
+    #pdfCount { font-size: 12px; font-weight: 800; }
+
+    #gate {
+      position: absolute; inset: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: center;
+      background: #000;
+    }
+    #gate.hidden { display: none; }
+    #startBtn {
+      width: 92px; height: 92px; padding: 0; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.7);
+      background: rgba(255,255,255,.08);
+      color: #f5f5f5; font-size: 13px; font-weight: 650;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      line-height: 1.25;
+    }
+
+    #toast {
+      position: absolute; left: 16px; right: 16px;
+      bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+      z-index: 45; display: none;
+      padding: 10px 14px; border-radius: 12px;
+      background: rgba(18,18,18,.88); color: #f0f0f0;
+      font-size: 13px; line-height: 1.35; text-align: center;
+    }
+    #toast.show { display: block; }
+
+    #pdfBar {
+      position: absolute; left: 12px; right: 12px;
+      bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+      z-index: 40; display: none;
+      align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 14px;
+      background: rgba(20,20,20,.92);
+    }
+    #pdfBar.show { display: flex; }
+    #pdfBar b { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #pdfBar .row { display: flex; gap: 8px; flex: 0 0 auto; }
+    #pdfBar button {
+      height: 34px; padding: 0 12px; border: 0; border-radius: 10px;
+      background: #efefef; color: #111; font-size: 13px; font-weight: 650;
+    }
+    #pdfBar button.ghost { background: rgba(255,255,255,.12); color: #f2f2f2; }
+
+    #modal, #editorLayer {
+      position: absolute; inset: 0; z-index: 50;
+      display: none; background: #0a0a0a;
+      touch-action: pan-y; overflow: hidden;
+    }
+    #modal.show, #editorLayer.show { display: flex; flex-direction: column; }
+    #modalHead, #editorHead {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    }
+    #modalHead button, #editorHead button {
+      width: 40px; height: 40px; border: 0; border-radius: 50%;
+      background: rgba(255,255,255,.1); color: #fff; font-size: 18px;
+    }
+    #previewWrap {
+      flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+      padding: 0 16px;
+    }
+    #previewWrap img {
+      max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;
+    }
+    #actions {
+      display: flex; justify-content: center; gap: 8px;
+      padding: 10px 12px;
+    }
+    #actions button {
+      height: 40px; padding: 0 14px; border: 0; border-radius: 12px;
+      background: rgba(255,255,255,.12); color: #f3f3f3; font-size: 13px; font-weight: 650;
+    }
+    #actions button.danger { background: rgba(220,38,38,.28); }
+    #actions button[disabled] { opacity: .4; }
+    #strip {
+      display: flex; gap: 8px; overflow-x: auto;
+      padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+      touch-action: pan-x;
+    }
+    #strip button {
+      flex: 0 0 auto; width: 56px; height: 72px; padding: 0; overflow: hidden;
+      border: 2px solid transparent; border-radius: 8px; background: #1a1a1a;
+    }
+    #strip button.on { border-color: #e8e8e8; }
+    #strip img { width: 100%; height: 100%; object-fit: cover; }
+    #editorHost { flex: 1; min-height: 0; position: relative; touch-action: none; }
+    button { appearance: none; cursor: pointer; }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <video id="view" playsinline webkit-playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="flash"></div>
+    <button id="autoBtn" type="button" aria-pressed="false">자동</button>
+    <div id="bar">
+      <button id="thumbBtn" class="empty" type="button" aria-label="페이지">
+        <span class="thumb-frame"></span>
+        <span id="badge">0</span>
+      </button>
+      <button id="shutter" type="button" aria-label="촬영"><i></i></button>
+      <button id="pdfBtn" type="button" disabled>
+        <span>PDF</span>
+        <span id="pdfCount">0</span>
+      </button>
+    </div>
+    <div id="gate">
+      <button id="startBtn" type="button">카메라<br>시작</button>
+    </div>
+    <div id="toast" role="status"></div>
+    <div id="pdfBar">
+      <b id="pdfBarTitle">PDF</b>
+      <div class="row">
+        <button id="reDownload" class="ghost" type="button">다시 받기</button>
+        <button id="shareBtn" type="button" style="display:none">공유</button>
+        <button id="pdfBarClose" class="ghost" type="button" aria-label="닫기">×</button>
+      </div>
+    </div>
+    <div id="modal">
+      <div id="modalHead">
+        <span></span>
+        <button id="modalClose" type="button" aria-label="닫기">×</button>
+      </div>
+      <div id="previewWrap"><img id="previewImg" alt=""></div>
+      <div id="actions">
+        <button id="btnCorners" type="button">영역 수정</button>
+        <button id="btnToggle" type="button">보정 보기</button>
+        <button id="btnDelete" class="danger" type="button">삭제</button>
+      </div>
+      <div id="strip"></div>
+    </div>
+    <div id="editorLayer">
+      <div id="editorHead">
+        <span></span>
+        <button id="editorClose" type="button" aria-label="닫기">×</button>
+      </div>
+      <div id="editorHost"></div>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script type="module">
+    const SCANIC_URL = 'https://cdn.jsdelivr.net/npm/scanic@1.8.0/dist/scanic.js';
+    const A4_W = 595.28;
+    const A4_H = 841.89;
+    const DETECT_MS = 250;
+    const AUTO_NEED = 3;
+    const AUTO_CONF = 0.6;
+    const AUTO_COOLDOWN = 2200;
+    const JPEG_ORIG = 0.92;
+    const JPEG_CORR = 0.9;
+
+    const view = document.getElementById('view');
+    const overlay = document.getElementById('overlay');
+    const flashEl = document.getElementById('flash');
+    const autoBtn = document.getElementById('autoBtn');
+    const bar = document.getElementById('bar');
+    const thumbBtn = document.getElementById('thumbBtn');
+    const badge = document.getElementById('badge');
+    const shutter = document.getElementById('shutter');
+    const pdfBtn = document.getElementById('pdfBtn');
+    const pdfCount = document.getElementById('pdfCount');
+    const gate = document.getElementById('gate');
+    const startBtn = document.getElementById('startBtn');
+    const toastEl = document.getElementById('toast');
+    const pdfBar = document.getElementById('pdfBar');
+    const pdfBarTitle = document.getElementById('pdfBarTitle');
+    const reDownload = document.getElementById('reDownload');
+    const shareBtn = document.getElementById('shareBtn');
+    const pdfBarClose = document.getElementById('pdfBarClose');
+    const modal = document.getElementById('modal');
+    const modalClose = document.getElementById('modalClose');
+    const previewImg = document.getElementById('previewImg');
+    const btnCorners = document.getElementById('btnCorners');
+    const btnToggle = document.getElementById('btnToggle');
+    const btnDelete = document.getElementById('btnDelete');
+    const strip = document.getElementById('strip');
+    const editorLayer = document.getElementById('editorLayer');
+    const editorHost = document.getElementById('editorHost');
+    const editorClose = document.getElementById('editorClose');
+
+    let ScannerCtor = null;
+    let createCornerEditor = null;
+    let scanner = null;
+    let stream = null;
+    let startToken = 0;
+    let startInFlight = false;
+    let detectTimer = 0;
+    let detectInFlight = false;
+    let detectPaused = false;
+    let capturing = false;
+    let buildingPdf = false;
+    let autoOn = false;
+    let stableFrames = 0;
+    let lastAutoAt = 0;
+    let pages = [];
+    let pageSeq = 0;
+    let selectedId = null;
+    let previewUrl = null;
+    let lastPdfBlob = null;
+    let lastPdfName = '';
+    let lastPdfUrl = null;
+    let toastTimer = 0;
+    let cornerEditor = null;
+    let editorToken = 0;
+    let tornDown = false;
+
+    function clearNode(el) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('show');
+      }, 2600);
+    }
+
+    function pad(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function stampName() {
+      const d = new Date();
+      return 'docscan-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+        '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.pdf';
+    }
+
+    function releaseCanvas(c) {
+      if (c && c.width) {
+        c.width = 0;
+        c.height = 0;
+      }
+    }
+
+    function canvasToBlob(canvas, type, quality) {
+      return new Promise((resolve, reject) => {
+        canvas.toBlob((b) => {
+          if (b) resolve(b);
+          else reject(new Error('toBlob'));
+        }, type, quality);
+      });
+    }
+
+    function blobToImage(blob) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('img'));
+        };
+        img.src = url;
+      });
+    }
+
+    async function rasterizeBlob(blob) {
+      if (typeof createImageBitmap === 'function') {
+        try {
+          return await createImageBitmap(blob);
+        } catch (_e) { /* img fallback */ }
+      }
+      return blobToImage(blob);
+    }
+
+    function drawSource(src) {
+      const c = document.createElement('canvas');
+      c.width = src.width || src.videoWidth || src.naturalWidth;
+      c.height = src.height || src.videoHeight || src.naturalHeight;
+      const ctx = c.getContext('2d');
+      if (!ctx) {
+        if (typeof src.close === 'function') src.close();
+        throw new Error('ctx');
+      }
+      try {
+        ctx.drawImage(src, 0, 0);
+      } finally {
+        if (typeof src.close === 'function') src.close();
+      }
+      return c;
+    }
+
+    async function makeThumbUrl(blob) {
+      const src = await rasterizeBlob(blob);
+      try {
+        const w = src.width || src.naturalWidth;
+        const h = src.height || src.naturalHeight;
+        const max = 96;
+        const scale = Math.min(max / w, max / h, 1);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        const ctx = c.getContext('2d');
+        if (!ctx) throw new Error('ctx');
+        ctx.drawImage(src, 0, 0, c.width, c.height);
+        const tblob = await canvasToBlob(c, 'image/jpeg', 0.8);
+        releaseCanvas(c);
+        return URL.createObjectURL(tblob);
+      } finally {
+        if (typeof src.close === 'function') src.close();
+      }
+    }
+
+    function liveUi(on) {
+      autoBtn.style.display = on ? 'block' : 'none';
+      bar.style.display = on ? 'flex' : 'none';
+      gate.classList.toggle('hidden', on);
+    }
+
+    function syncOverlay() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = view.clientWidth;
+      const h = view.clientHeight;
+      if (!w || !h) return;
+      const bw = Math.round(w * dpr);
+      const bh = Math.round(h * dpr);
+      if (overlay.width !== bw) overlay.width = bw;
+      if (overlay.height !== bh) overlay.height = bh;
+    }
+
+    function coverMap() {
+      const vw = view.videoWidth;
+      const vh = view.videoHeight;
+      const cw = overlay.width;
+      const ch = overlay.height;
+      if (!vw || !vh || !cw || !ch) return null;
+      const va = vw / vh;
+      const ca = cw / ch;
+      let scale;
+      let ox;
+      let oy;
+      if (va > ca) {
+        scale = ch / vh;
+        ox = (cw - vw * scale) / 2;
+        oy = 0;
+      } else {
+        scale = cw / vw;
+        ox = 0;
+        oy = (ch - vh * scale) / 2;
+      }
+      return { scale, ox, oy };
+    }
+
+    function clearOverlay() {
+      const ctx = overlay.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    function drawQuad(corners, stable) {
+      const ctx = overlay.getContext('2d');
+      if (!ctx) return;
+      const map = coverMap();
+      if (!map) return;
+      const keys = ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'];
+      const pts = [];
+      for (let i = 0; i < keys.length; i++) {
+        const p = corners[keys[i]];
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+        pts.push({ x: p.x * map.scale + map.ox, y: p.y * map.scale + map.oy });
+      }
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      const dpr = window.devicePixelRatio || 1;
+      ctx.lineWidth = 2 * dpr;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = stable ? '#34d399' : 'rgba(255,255,255,0.55)';
+      ctx.stroke();
+    }
+
+    function stopTracks(s) {
+      if (!s) return;
+      const tracks = s.getTracks();
+      for (let i = 0; i < tracks.length; i++) tracks[i].stop();
+    }
+
+    function hasLiveStream() {
+      if (!stream) return false;
+      const tracks = stream.getVideoTracks();
+      for (let i = 0; i < tracks.length; i++) {
+        if (tracks[i].readyState === 'live') return true;
+      }
+      return false;
+    }
+
+    async function startCamera() {
+      if (tornDown || startInFlight || hasLiveStream()) return;
+      startInFlight = true;
+      const token = ++startToken;
+      try {
+        let next;
+        try {
+          next = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              width: { ideal: 4096 },
+              height: { ideal: 3072 },
+              facingMode: { ideal: 'environment' }
+            }
+          });
+        } catch (_e) {
+          next = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: 'environment' } }
+          });
+        }
+        if (token !== startToken) {
+          stopTracks(next);
+          return;
+        }
+        stopTracks(stream);
+        stream = next;
+        view.srcObject = stream;
+        try {
+          await view.play();
+        } catch (_play) { /* autoplay may wait */ }
+        if (token !== startToken) return;
+        liveUi(true);
+        syncOverlay();
+        detectPaused = false;
+        if (scanner) scheduleDetect();
+      } catch (_err) {
+        if (token === startToken) liveUi(false);
+      } finally {
+        if (token === startToken) startInFlight = false;
+      }
+    }
+
+    function scheduleDetect() {
+      if (detectTimer || tornDown || detectPaused || capturing) return;
+      detectTimer = setTimeout(runDetect, DETECT_MS);
+    }
+
+    function stopDetectLoop() {
+      if (detectTimer) {
+        clearTimeout(detectTimer);
+        detectTimer = 0;
+      }
+    }
+
+    function isStable(res) {
+      return !!(res && res.success && res.isValid && (res.confidence || 0) >= AUTO_CONF);
+    }
+
+    async function runDetect() {
+      detectTimer = 0;
+      if (tornDown) return;
+      if (detectInFlight || detectPaused || capturing) return;
+      if (!scanner || view.readyState < 2 || !view.videoWidth) {
+        scheduleDetect();
+        return;
+      }
+      detectInFlight = true;
+      syncOverlay();
+      try {
+        const res = await scanner.scan(view, {
+          mode: 'detect',
+          minDetectionConfidence: 0.45
+        });
+        if (!detectPaused && !capturing && !tornDown) {
+          if (res && res.corners) {
+            const ok = !!(res.isValid && (res.confidence || 0) >= 0.45);
+            drawQuad(res.corners, ok);
+          } else {
+            clearOverlay();
+          }
+          if (autoOn && isStable(res)) {
+            stableFrames += 1;
+            if (stableFrames >= AUTO_NEED && (Date.now() - lastAutoAt) >= AUTO_COOLDOWN) {
+              lastAutoAt = Date.now();
+              stableFrames = 0;
+              capturePage();
+            }
+          } else {
+            stableFrames = 0;
+          }
+        }
+      } catch (_e) {
+        clearOverlay();
+        stableFrames = 0;
+      } finally {
+        detectInFlight = false;
+        scheduleDetect();
+      }
+    }
+
+    async function takePhotoBlob(track) {
+      if (typeof ImageCapture !== 'function') throw new Error('no ImageCapture');
+      const ic = new ImageCapture(track);
+      try {
+        const caps = await ic.getPhotoCapabilities();
+        const opts = {};
+        if (caps && caps.imageWidth && typeof caps.imageWidth.max === 'number') {
+          opts.imageWidth = caps.imageWidth.max;
+        }
+        if (caps && caps.imageHeight && typeof caps.imageHeight.max === 'number') {
+          opts.imageHeight = caps.imageHeight.max;
+        }
+        return await ic.takePhoto(Object.keys(opts).length ? opts : undefined);
+      } catch (_e) {
+        return await ic.takePhoto();
+      }
+    }
+
+    async function grabSourceCanvas() {
+      const track = stream && stream.getVideoTracks()[0];
+      if (track) {
+        try {
+          const blob = await takePhotoBlob(track);
+          const bmp = await rasterizeBlob(blob);
+          return drawSource(bmp);
+        } catch (_e) { /* video fallback */ }
+      }
+      if (!view.videoWidth) throw new Error('no frame');
+      return drawSource(view);
+    }
+
+    async function extractCorrected(sourceCanvas, corners) {
+      if (!scanner) return null;
+      try {
+        let res;
+        if (corners) {
+          res = await scanner.extract(sourceCanvas, corners, { output: 'canvas' });
+        } else {
+          res = await scanner.scan(sourceCanvas, {
+            mode: 'extract',
+            output: 'canvas',
+            minDetectionConfidence: 0.4
+          });
+        }
+        if (res && res.output && res.output.width) {
+          return res;
+        }
+      } catch (_e) { /* original fallback */ }
+      return null;
+    }
+
+    async function capturePage() {
+      if (capturing || tornDown) return;
+      if (!hasLiveStream()) {
+        startCamera();
+        return;
+      }
+      capturing = true;
+      detectPaused = true;
+      shutter.disabled = true;
+      flashEl.classList.remove('on');
+      void flashEl.offsetWidth;
+      flashEl.classList.add('on');
+      try {
+        if (navigator.vibrate) navigator.vibrate(20);
+      } catch (_v) { /* ignore */ }
+      try {
+        const source = await grabSourceCanvas();
+        const originalBlob = await canvasToBlob(source, 'image/jpeg', JPEG_ORIG);
+        let correctedBlob = originalBlob;
+        let corners = null;
+        let usedWarp = false;
+        const extracted = await extractCorrected(source, null);
+        releaseCanvas(source);
+        if (extracted && extracted.output) {
+          correctedBlob = await canvasToBlob(extracted.output, 'image/jpeg', JPEG_CORR);
+          releaseCanvas(extracted.output);
+          corners = extracted.corners || null;
+          usedWarp = true;
+        }
+        const displayBlob = usedWarp ? correctedBlob : originalBlob;
+        const thumbUrl = await makeThumbUrl(displayBlob);
+        pages.push({
+          id: String(++pageSeq),
+          originalBlob,
+          correctedBlob,
+          thumbUrl,
+          corners,
+          usingCorrected: usedWarp
+        });
+        hidePdfBar();
+        renderChrome();
+        if (!usedWarp) {
+          toast('자동 인식 실패 — 원본 저장됨 · 썸네일에서 영역 수정 가능');
+        }
+      } catch (_e) {
+        toast('촬영 실패');
+      } finally {
+        capturing = false;
+        detectPaused = modal.classList.contains('show') || editorLayer.classList.contains('show');
+        shutter.disabled = false;
+        if (!detectPaused) scheduleDetect();
+      }
+    }
+
+    function renderChrome() {
+      const n = pages.length;
+      pdfCount.textContent = String(n);
+      badge.textContent = String(n);
+      badge.style.display = n ? 'block' : 'none';
+      pdfBtn.disabled = buildingPdf || n < 1;
+      pdfBtn.classList.toggle('active', n >= 1);
+      const last = pages[n - 1];
+      const frame = thumbBtn.querySelector('.thumb-frame');
+      if (frame) {
+        clearNode(frame);
+        if (last && last.thumbUrl) {
+          thumbBtn.classList.remove('empty');
+          const img = document.createElement('img');
+          img.alt = '';
+          img.src = last.thumbUrl;
+          frame.appendChild(img);
+        } else {
+          thumbBtn.classList.add('empty');
+        }
+      }
+    }
+
+    function currentPage() {
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i].id === selectedId) return pages[i];
+      }
+      return pages[0] || null;
+    }
+
+    function displayBlobOf(p) {
+      return p.usingCorrected ? p.correctedBlob : p.originalBlob;
+    }
+
+    function updateToggle() {
+      const p = currentPage();
+      if (!p) {
+        btnToggle.disabled = true;
+        return;
+      }
+      btnToggle.disabled = (p.correctedBlob === p.originalBlob);
+      btnToggle.textContent = p.usingCorrected ? '원본 보기' : '보정 보기';
+    }
+
+    function setPreview(p) {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      if (!p) {
+        previewImg.removeAttribute('src');
+      } else {
+        previewUrl = URL.createObjectURL(displayBlobOf(p));
+        previewImg.src = previewUrl;
+      }
+      updateToggle();
+    }
+
+    function renderStrip() {
+      clearNode(strip);
+      for (let i = 0; i < pages.length; i++) {
+        const p = pages[i];
+        const b = document.createElement('button');
+        b.type = 'button';
+        if (p.id === selectedId) b.classList.add('on');
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = p.thumbUrl;
+        b.appendChild(img);
+        b.addEventListener('click', () => {
+          selectedId = p.id;
+          setPreview(p);
+          renderStrip();
+        });
+        strip.appendChild(b);
+      }
+    }
+
+    function openModal() {
+      if (!pages.length) return;
+      detectPaused = true;
+      clearOverlay();
+      if (!selectedId || !currentPage()) selectedId = pages[pages.length - 1].id;
+      modal.classList.add('show');
+      setPreview(currentPage());
+      renderStrip();
+    }
+
+    function closeModal() {
+      modal.classList.remove('show');
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      detectPaused = editorLayer.classList.contains('show');
+      if (!detectPaused && hasLiveStream()) scheduleDetect();
+    }
+
+    async function refreshThumb(p) {
+      const newUrl = await makeThumbUrl(displayBlobOf(p));
+      if (!pages.includes(p)) {
+        URL.revokeObjectURL(newUrl);
+        return;
+      }
+      if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
+      p.thumbUrl = newUrl;
+      renderChrome();
+      renderStrip();
+    }
+
+    async function toggleOrigCorr() {
+      const p = currentPage();
+      if (!p || btnToggle.disabled) return;
+      p.usingCorrected = !p.usingCorrected;
+      setPreview(p);
+      await refreshThumb(p);
+    }
+
+    async function deletePage() {
+      const p = currentPage();
+      if (!p) return;
+      const idx = pages.indexOf(p);
+      if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
+      pages.splice(idx, 1);
+      if (!pages.length) {
+        selectedId = null;
+        hidePdfBar();
+        renderChrome();
+        closeModal();
+        return;
+      }
+      const ni = Math.min(idx, pages.length - 1);
+      selectedId = pages[ni].id;
+      hidePdfBar();
+      renderChrome();
+      setPreview(currentPage());
+      renderStrip();
+    }
+
+    function closeEditor() {
+      editorToken++;
+      if (cornerEditor) {
+        try { cornerEditor.destroy(); } catch (_e) { /* ignore */ }
+        cornerEditor = null;
+      }
+      clearNode(editorHost);
+      editorLayer.classList.remove('show');
+      detectPaused = modal.classList.contains('show');
+      if (!detectPaused && hasLiveStream()) scheduleDetect();
+    }
+
+    async function openCornerEditor() {
+      const p = currentPage();
+      if (!p || !createCornerEditor || editorLayer.classList.contains('show')) return;
+      const token = ++editorToken;
+      detectPaused = true;
+      editorLayer.classList.add('show');
+      clearNode(editorHost);
+      try {
+        const img = await blobToImage(p.originalBlob);
+        if (token !== editorToken) return;
+        img.style.maxWidth = '100%';
+        img.style.maxHeight = '100%';
+        cornerEditor = createCornerEditor({
+          container: editorHost,
+          image: img,
+          corners: p.corners || undefined,
+          magnifier: { enabled: true },
+          toolbar: {
+            enabled: true,
+            labels: { reset: '초기화', cancel: '취소', apply: '적용' }
+          },
+          theme: {
+            accent: '#e8e8e8',
+            mask: 'rgba(0,0,0,0.55)',
+            surface: '#1c1c1c',
+            surfaceColor: '#f3f3f3'
+          },
+          onConfirm: (corners) => {
+            if (token === editorToken) applyCorners(p, corners);
+          },
+          onCancel: () => {
+            if (token === editorToken) closeEditor();
+          }
+        });
+      } catch (_e) {
+        if (token === editorToken) {
+          closeEditor();
+          toast('영역 수정 실패');
+        }
+      }
+    }
+
+    async function applyCorners(p, corners) {
+      closeEditor();
+      if (!scanner || !corners) return;
+      try {
+        const img = await blobToImage(p.originalBlob);
+        const src = drawSource(img);
+        const res = await scanner.extract(src, corners, { output: 'canvas' });
+        releaseCanvas(src);
+        if (res && res.output) {
+          if (pages.includes(p)) {
+            p.correctedBlob = await canvasToBlob(res.output, 'image/jpeg', JPEG_CORR);
+            p.corners = corners;
+            p.usingCorrected = true;
+            if (p.id === selectedId) setPreview(p);
+            await refreshThumb(p);
+          }
+          releaseCanvas(res.output);
+        }
+      } catch (_e) {
+        toast('보정 실패');
+      }
+    }
+
+    function revokePdfUrl() {
+      if (lastPdfUrl) {
+        URL.revokeObjectURL(lastPdfUrl);
+        lastPdfUrl = null;
+      }
+    }
+
+    function hidePdfBar() {
+      pdfBar.classList.remove('show');
+      lastPdfBlob = null;
+      revokePdfUrl();
+    }
+
+    function triggerDownload(blob, name) {
+      revokePdfUrl();
+      lastPdfUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = lastPdfUrl;
+      a.download = name;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function buildPdf() {
+      if (buildingPdf) return;
+      if (!pages.length) return;
+      if (!window.PDFLib) {
+        toast('PDF 생성 실패');
+        return;
+      }
+      buildingPdf = true;
+      pdfBtn.disabled = true;
+      try {
+        const PDFDocument = window.PDFLib.PDFDocument;
+        const pdfDoc = await PDFDocument.create();
+        for (let i = 0; i < pages.length; i++) {
+          const p = pages[i];
+          const bytes = await displayBlobOf(p).arrayBuffer();
+          const jpg = await pdfDoc.embedJpg(bytes);
+          const landscape = jpg.width > jpg.height;
+          const pw = landscape ? A4_H : A4_W;
+          const ph = landscape ? A4_W : A4_H;
+          const page = pdfDoc.addPage([pw, ph]);
+          const scale = Math.min(pw / jpg.width, ph / jpg.height);
+          const w = jpg.width * scale;
+          const h = jpg.height * scale;
+          page.drawImage(jpg, {
+            x: (pw - w) / 2,
+            y: (ph - h) / 2,
+            width: w,
+            height: h
+          });
+        }
+        const bytes = await pdfDoc.save();
+        lastPdfBlob = new Blob([bytes], { type: 'application/pdf' });
+        lastPdfName = stampName();
+        triggerDownload(lastPdfBlob, lastPdfName);
+        pdfBarTitle.textContent = 'PDF · ' + pages.length + '쪽';
+        shareBtn.style.display = 'none';
+        if (typeof navigator.canShare === 'function') {
+          const file = new File([lastPdfBlob], lastPdfName, { type: 'application/pdf' });
+          try {
+            if (navigator.canShare({ files: [file] })) shareBtn.style.display = '';
+          } catch (_cs) { /* keep hidden */ }
+        }
+        pdfBar.classList.add('show');
+      } catch (_e) {
+        hidePdfBar();
+        toast('PDF 생성 실패');
+      } finally {
+        buildingPdf = false;
+        renderChrome();
+      }
+    }
+
+    async function sharePdf() {
+      if (!lastPdfBlob) return;
+      const file = new File([lastPdfBlob], lastPdfName, { type: 'application/pdf' });
+      try {
+        if (navigator.share) {
+          await navigator.share({ files: [file], title: lastPdfName });
+        }
+      } catch (_e) { /* user cancel */ }
+    }
+
+    function teardown() {
+      if (tornDown) return;
+      tornDown = true;
+      startToken += 1;
+      stopDetectLoop();
+      closeEditor();
+      stopTracks(stream);
+      stream = null;
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i].thumbUrl) URL.revokeObjectURL(pages[i].thumbUrl);
+      }
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      revokePdfUrl();
+    }
+
+    autoBtn.addEventListener('click', () => {
+      autoOn = !autoOn;
+      stableFrames = 0;
+      autoBtn.classList.toggle('on', autoOn);
+      autoBtn.setAttribute('aria-pressed', autoOn ? 'true' : 'false');
+    });
+    startBtn.addEventListener('click', () => { startCamera(); });
+    shutter.addEventListener('click', () => { capturePage(); });
+    thumbBtn.addEventListener('click', () => { openModal(); });
+    pdfBtn.addEventListener('click', () => { buildPdf(); });
+    reDownload.addEventListener('click', () => {
+      if (lastPdfBlob) triggerDownload(lastPdfBlob, lastPdfName);
+    });
+    shareBtn.addEventListener('click', () => { sharePdf(); });
+    pdfBarClose.addEventListener('click', () => { hidePdfBar(); });
+    modalClose.addEventListener('click', () => { closeModal(); });
+    btnCorners.addEventListener('click', () => { openCornerEditor(); });
+    btnToggle.addEventListener('click', () => { toggleOrigCorr(); });
+    btnDelete.addEventListener('click', () => { deletePage(); });
+    editorClose.addEventListener('click', () => { closeEditor(); });
+    window.addEventListener('resize', syncOverlay);
+    window.addEventListener('orientationchange', syncOverlay);
+
+    window.addEventListener('pagehide', (e) => {
+      if (e && e.persisted) {
+        startToken += 1;
+        stopDetectLoop();
+        detectInFlight = false;
+        stopTracks(stream);
+        stream = null;
+        view.srcObject = null;
+        closeEditor();
+        return;
+      }
+      teardown();
+    });
+    window.addEventListener('beforeunload', teardown);
+    window.addEventListener('pageshow', (e) => {
+      if (!e || !e.persisted || tornDown) return;
+      startInFlight = false;
+      startCamera();
+    });
+
+    async function boot() {
+      const camPromise = startCamera();
+      try {
+        const mod = await import(SCANIC_URL);
+        ScannerCtor = mod.Scanner;
+        createCornerEditor = mod.createCornerEditor;
+        scanner = new ScannerCtor({ detector: 'classical', minDetectionConfidence: 0.45 });
+        await scanner.initialize();
+        if (!tornDown && hasLiveStream() && !detectPaused) scheduleDetect();
+      } catch (_e) {
+        scanner = null;
+        createCornerEditor = null;
+      }
+      if (!createCornerEditor) btnCorners.style.display = 'none';
+      await camPromise;
+    }
+
+    boot();
+  </script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docscan T-002 — 카메라 권한 확인</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #121212; color: #eee; margin: 0;
+    padding: 16px; max-width: 560px; margin-inline: auto;
+  }
+  h1 { font-size: 18px; margin: 8px 0 12px; }
+  .card {
+    background: #1e1e1e; border: 1px solid #333; border-radius: 10px;
+    padding: 12px; margin-bottom: 12px;
+  }
+  .row { display: flex; justify-content: space-between; padding: 4px 0; gap: 8px; }
+  .k { color: #9ab; }
+  .ok { color: #4caf50; font-weight: 600; }
+  .bad { color: #ef5350; font-weight: 600; }
+  button {
+    width: 100%; padding: 14px; font-size: 16px; font-weight: 600;
+    border: 0; border-radius: 10px; background: #4f7cff; color: #fff; cursor: pointer;
+  }
+  button:disabled { background: #444; color: #888; }
+  video {
+    width: 100%; background: #000; border-radius: 10px; min-height: 240px;
+    display: block; margin-top: 12px;
+  }
+  #err {
+    display: none; margin-top: 12px; padding: 10px; border-radius: 8px;
+    background: #3a1d1d; border: 1px solid #7a3535; color: #ffabab;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  small { color: #888; }
+</style>
+</head>
+<body>
+  <h1>docscan — 카메라 권한 확인 (T-002)</h1>
+
+  <div class="card">
+    <div class="row"><span class="k">isSecureContext</span><span id="secure">확인 중…</span></div>
+    <div class="row"><span class="k">navigator.mediaDevices</span><span id="mdev">확인 중…</span></div>
+    <div class="row"><span class="k">서버 응답 (fetch)</span><span id="srv">확인 중…</span></div>
+    <div class="row"><span class="k">UA 요약</span><span id="ua" style="text-align:right;word-break:break-all;font-size:11px"></span></div>
+  </div>
+
+  <button id="start">카메라 시작</button>
+  <video id="v" playsinline muted autoplay></video>
+  <div id="err"></div>
+
+  <small>
+    이 페이지는 후면 카메라(facingMode: environment)를 요청한다.
+    브라우저가 HTTPS(안전 문맥)가 아니면 getUserMedia가 막힌다.
+  </small>
+
+<script>
+'use strict';
+function set(id, text, good) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = good === undefined ? '' : (good ? 'ok' : 'bad');
+}
+function showError(msg) {
+  const el = document.getElementById('err');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+// 1) 안전 문맥 여부
+set('secure', String(window.isSecureContext), window.isSecureContext === true);
+
+// 2) mediaDevices 존재 여부
+const hasMD = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+set('mdev', hasMD ? '있음' : '없음 (HTTPS 필요)', hasMD);
+
+// 3) 페이지 생존 확인: 현재 경로를 no-store로 직접 fetch (서브경로 배포 호환)
+fetch('./', { cache: 'no-store' })
+  .then((r) => set('srv', `HTTP ${r.status} — 살아 있음`, r.ok))
+  .catch((e) => set('srv', `실패: ${e.message}`, false));
+
+// UA 전문 (폰에서 어떤 브라우저로 열었는지 그대로 확인)
+set('ua', navigator.userAgent);
+
+// 4) 카메라 시작
+document.getElementById('start').addEventListener('click', async () => {
+  document.getElementById('err').style.display = 'none';
+  const video = document.getElementById('v');
+  if (!hasMD) {
+    showError('navigator.mediaDevices가 없다.\n'
+      + 'isSecureContext=' + window.isSecureContext + '\n'
+      + '주소창이 https:// 인지 확인하라.');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' },
+      audio: false,
+    });
+    video.srcObject = stream;
+    try {
+      await video.play();
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop()); // 재생 실패 시 카메라를 계속 켜 두지 않는다
+      showError('영상 재생 실패: ' + e.name + ' — ' + e.message);
+      return;
+    }
+    set('mdev', '있음 · 스트림 획득 성공', true);
+  } catch (e) {
+    showError('카메라 실패\n이름: ' + e.name + '\n메시지: ' + (e.message || '(없음)'));
+  }
+});
+</script>
+</body>
+</html>

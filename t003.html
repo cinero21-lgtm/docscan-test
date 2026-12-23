@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docscan T-003 — 촬영 해상도 실측</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #121212; color: #eee; margin: 0;
+    padding: 16px; max-width: 560px; margin-inline: auto;
+  }
+  h1 { font-size: 18px; margin: 8px 0 12px; }
+  .card {
+    background: #1e1e1e; border: 1px solid #333; border-radius: 10px;
+    padding: 12px; margin-bottom: 12px;
+  }
+  .row { display: flex; justify-content: space-between; padding: 4px 0; gap: 8px; }
+  .k { color: #9ab; flex-shrink: 0; }
+  .v { text-align: right; word-break: break-all; }
+  .ok { color: #4caf50; font-weight: 600; }
+  .bad { color: #ef5350; font-weight: 600; }
+  button {
+    width: 100%; padding: 14px; font-size: 16px; font-weight: 600;
+    border: 0; border-radius: 10px; background: #4f7cff; color: #fff; cursor: pointer;
+    margin-bottom: 10px;
+  }
+  button.sec { background: #3a6; }
+  button:disabled { background: #444; color: #888; }
+  video {
+    width: 100%; background: #000; border-radius: 10px; min-height: 240px;
+    display: block; margin-top: 4px; margin-bottom: 12px;
+  }
+  #thumb {
+    width: 100%; max-height: 300px; object-fit: contain; background: #000;
+    border-radius: 8px; display: none; margin: 10px 0;
+  }
+  #dl { display: none; }
+  #dlNote { display: none; color: #4caf50; }
+  #err {
+    display: none; margin-top: 12px; padding: 10px; border-radius: 8px;
+    background: #3a1d1d; border: 1px solid #7a3535; color: #ffabab;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  #summaryOut { width: 100%; height: 220px; font-size: 11px; }
+  small { color: #888; }
+</style>
+</head>
+<body>
+  <h1>docscan — 촬영 해상도 실측 (T-003)</h1>
+
+  <div class="card">
+    <div class="row"><span class="k">isSecureContext</span><span id="secure" class="v">확인 중…</span></div>
+    <div class="row"><span class="k">navigator.mediaDevices</span><span id="mdev" class="v">확인 중…</span></div>
+    <div class="row"><span class="k">ImageCapture 지원</span><span id="icsup" class="v">확인 중…</span></div>
+    <div class="row"><span class="k">UA 요약</span><span id="ua" class="v" style="font-size:11px"></span></div>
+  </div>
+
+  <button id="start">카메라 시작 (고해상도 요청)</button>
+  <video id="v" playsinline muted autoplay></video>
+
+  <div class="card" id="liveCard" style="display:none">
+    <div class="row"><span class="k">적용된 요청</span><span id="reqc" class="v">-</span></div>
+    <div class="row"><span class="k">videoWidth×videoHeight</span><span id="vdims" class="v">-</span></div>
+    <div class="row"><span class="k">getSettings 핵심</span><span id="settings" class="v">-</span></div>
+    <div class="row"><span class="k">getCapabilities 핵심</span><span id="caps" class="v">-</span></div>
+    <div class="row"><span class="k">getPhotoCapabilities 최대</span><span id="photocaps" class="v">-</span></div>
+  </div>
+
+  <button id="btnTake" disabled>takePhoto 정지화상 촬영</button>
+  <button id="btnDraw" disabled>drawImage 프레임 캡처 (JPEG 0.92)</button>
+  <button id="btnCopy" class="sec">실측 요약 복사</button>
+
+  <div class="card" id="resCard" style="display:none">
+    <div class="row"><span class="k">촬영 경로</span><span id="r-src" class="v">-</span></div>
+    <div class="row"><span class="k">실제 이미지 크기</span><span id="r-dim" class="v">측정 중…</span></div>
+    <div class="row"><span class="k">메가픽셀</span><span id="r-mp" class="v">-</span></div>
+    <div class="row"><span class="k">A4 300dpi (2480×3508)</span><span id="r-a4" class="v">-</span></div>
+    <div class="row"><span class="k">촬영 지연</span><span id="r-lat" class="v">-</span></div>
+    <div class="row"><span class="k">Blob 크기</span><span id="r-size" class="v">-</span></div>
+    <img id="thumb" alt="촬영 미리보기 썸네일">
+    <a id="dl" href="#" download>촬영 이미지 저장 (a download)</a>
+    <small id="dlNote">저장 요청됨 — 다운로드 폴더 확인</small>
+  </div>
+
+  <div id="err"></div>
+  <textarea id="summaryOut" style="display:none" readonly></textarea>
+
+  <small>
+    후면 카메라에 width/height ideal 4096×3072를 요청한다. 브라우저는 지원 해상도 중 근접값을 고르므로
+    실제 값은 화면 표시와 촬영 결과로 확인한다. takePhoto는 카메라 최대 정지화면 해상도를, drawImage는
+    영상 스트림 해상도를 반환한다(두 값의 차이가 핵심 실측 항목).
+  </small>
+
+<script>
+'use strict';
+const A4_W = 2480, A4_H = 3508; // A4 300dpi
+
+const video = document.getElementById('v');
+const el = (id) => document.getElementById(id);
+const summaryOut = el('summaryOut');
+
+let stream = null;
+let photoCapture = null; // ImageCapture 인스턴스
+let lastObjectUrl = null;
+let appliedConstraints = null;
+let startInFlight = false; // startCamera 재진입 가드
+let startToken = 0;        // 요청 토큰: 늦게 도착한 스트림 폐기용
+let photoCaps = null;      // getPhotoCapabilities 결과 (실패 시 null)
+let decodingInProgress = false; // 썸네일 디코딩 완료 전 복사 방지용
+let meas = {
+  takePhoto: null,   // {width,height,mp,latencyMs,blobKB,a4ok}
+  drawImage: null,
+  errors: []         // {path,name,message}
+};
+
+function set(id, text, good) {
+  const e = el(id);
+  e.textContent = text;
+  e.className = 'v' + (good === undefined ? '' : (good ? ' ok' : ' bad'));
+}
+function showError(msg) {
+  const e = el('err');
+  e.textContent = msg;
+  e.style.display = 'block';
+}
+function hideError() { el('err').style.display = 'none'; }
+
+// ---- 정리: 트랙 stop + ObjectURL revoke ----
+function stopStream() {
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+  }
+  photoCapture = null;
+  el('btnTake').disabled = true;
+  el('btnDraw').disabled = true;
+}
+// ---- 촬영 중 중복 클릭 방지: 두 버튼 disable/복원 ----
+function beginCapture() {
+  el('btnTake').disabled = true;
+  el('btnDraw').disabled = true;
+}
+function endCapture() {
+  if (!stream) return; // stopStream() 상태면 비활성 유지
+  el('btnTake').disabled = !photoCapture;
+  el('btnDraw').disabled = false;
+}
+function revokeUrl() {
+  if (lastObjectUrl) {
+    URL.revokeObjectURL(lastObjectUrl);
+    lastObjectUrl = null;
+  }
+}
+function cleanupAll() { stopStream(); revokeUrl(); }
+window.addEventListener('pagehide', cleanupAll);
+window.addEventListener('beforeunload', cleanupAll);
+
+// ---- 초기 표시 ----
+set('secure', String(window.isSecureContext), window.isSecureContext === true);
+const hasMD = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+set('mdev', hasMD ? '있음' : '없음 (HTTPS 필요)', hasMD);
+const hasIC = typeof window.ImageCapture === 'function';
+set('icsup', hasIC ? '지원' : '미지원 — drawImage 폴백 사용', hasIC);
+el('ua').textContent = navigator.userAgent;
+
+// ---- 스트림 실시간 정보 ----
+function updateVideoDims() {
+  if (video.videoWidth > 0) {
+    set('vdims', video.videoWidth + '×' + video.videoHeight);
+  }
+}
+video.addEventListener('loadedmetadata', updateVideoDims);
+video.addEventListener('resize', updateVideoDims);
+
+function fmtSettings(s) {
+  if (!s) return '없음';
+  const keys = ['width', 'height', 'facingMode', 'frameRate', 'aspectRatio', 'resizeMode'];
+  return keys.filter((k) => s[k] !== undefined)
+    .map((k) => k + '=' + s[k]).join(', ');
+}
+function fmtCaps(c) {
+  if (!c) return 'getCapabilities 미지원';
+  const parts = [];
+  if (c.width) parts.push('width.max=' + c.width.max);
+  if (c.height) parts.push('height.max=' + c.height.max);
+  if (c.frameRate) parts.push('frameRate.max=' + c.frameRate.max);
+  if (c.resizeMode) parts.push('resizeMode=' + c.resizeMode.join('|'));
+  return parts.join(', ') || '값 없음';
+}
+
+async function startCamera() {
+  // in-flight 가드: getUserMedia 대기 중 재클릭으로 인한 스트림 경쟁·누수 방지
+  if (startInFlight) return;
+  startInFlight = true;
+  el('start').disabled = true;
+  const myToken = ++startToken;
+  try {
+    await startCameraInner(myToken);
+  } finally {
+    startInFlight = false;
+    el('start').disabled = false;
+  }
+}
+
+async function startCameraInner(myToken) {
+  hideError();
+  cleanupAll(); // 재시작 시 기존 스트림·URL 정리
+  // 재시작 시 이전 실측값과 결과 카드 초기화
+  meas = { takePhoto: null, drawImage: null, errors: [] };
+  photoCaps = null;
+  decodingInProgress = false;
+  el('resCard').style.display = 'none';
+  const t = el('thumb');
+  t.onload = null;
+  t.onerror = null;
+  t.removeAttribute('src');
+  t.style.display = 'none';
+  if (!hasMD) {
+    showError('navigator.mediaDevices가 없다.\nisSecureContext=' + window.isSecureContext
+      + '\n주소창이 https:// 인지 확인하라.');
+    return;
+  }
+  const hi = {
+    video: {
+      width: { ideal: 4096 },
+      height: { ideal: 3072 },
+      facingMode: { ideal: 'environment' }
+    },
+    audio: false
+  };
+  const lo = { video: { facingMode: 'environment' }, audio: false };
+  try {
+    appliedConstraints = '고해상도 요청 (4096×3072 ideal)';
+    stream = await navigator.mediaDevices.getUserMedia(hi);
+  } catch (e1) {
+    try {
+      appliedConstraints = '폴백: 기본 environment';
+      stream = await navigator.mediaDevices.getUserMedia(lo);
+    } catch (e2) {
+      showError('카메라 실패\n'
+        + '- 고해상도 요청: ' + e1.name + ' — ' + (e1.message || '(없음)') + '\n'
+        + '- 폴백 요청: ' + e2.name + ' — ' + (e2.message || '(없음)'));
+      meas.errors.push({ path: 'getUserMedia', name: e1.name + ' → ' + e2.name,
+        message: (e1.message || '') + ' | ' + (e2.message || '') });
+      return;
+    }
+  }
+  if (myToken !== startToken) {
+    // getUserMedia 대기 중 새 요청이 이겼다면 이(진 쪽) 스트림을 즉시 폐기해 누수 방지
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+    return;
+  }
+  set('reqc', appliedConstraints, true);
+  el('liveCard').style.display = 'block';
+
+  video.srcObject = stream;
+  try {
+    await video.play();
+  } catch (e) {
+    stopStream();
+    showError('영상 재생 실패: ' + e.name + ' — ' + e.message);
+    return;
+  }
+  updateVideoDims();
+
+  const track = stream.getVideoTracks()[0];
+  if (!track) {
+    stopStream(); // return 전 스트림 정리 (트랙 stop)
+    showError('비디오 트랙이 없다.');
+    return;
+  }
+  const settings = track.getSettings();
+  set('settings', fmtSettings(settings));
+  let capabilities = null;
+  try {
+    capabilities = track.getCapabilities();
+  } catch (e) { /* 미지원 */ }
+  set('caps', fmtCaps(capabilities));
+
+  if (hasIC) {
+    try {
+      photoCapture = new ImageCapture(track);
+      photoCaps = null;
+      try {
+        photoCaps = await photoCapture.getPhotoCapabilities();
+        set('photocaps', photoCaps && photoCaps.imageWidth && photoCaps.imageHeight
+          ? 'image ' + photoCaps.imageWidth.max + '×' + photoCaps.imageHeight.max
+          : '조회됨 — 값 없음', true);
+      } catch (e) {
+        // capabilities 조회 실패여도 photoCapture 인스턴스는 유지 (takePhoto 가능)
+        set('photocaps', 'getPhotoCapabilities 실패: ' + e.name, false);
+      }
+    } catch (e) {
+      photoCapture = null;
+      set('photocaps', 'ImageCapture 생성 실패: ' + e.name, false);
+    }
+  } else {
+    set('photocaps', 'ImageCapture 미지원', false);
+  }
+
+  el('btnTake').disabled = !photoCapture;
+  el('btnDraw').disabled = false;
+
+  track.addEventListener('ended', () => {
+    showError('카메라 트랙이 종료됐다(다른 앱 사용 또는 권한 회수). 다시 시작하라.');
+    stopStream();
+  });
+}
+el('start').addEventListener('click', startCamera);
+
+// ---- 촬영 결과 표시 ----
+function recordResult(path, w, h, latencyMs, blobKB, photoSettings) {
+  const a4ok = (w >= A4_W && h >= A4_H) || (w >= A4_H && h >= A4_W);
+  meas[path] = { width: w, height: h, mp: +(w * h / 1e6).toFixed(2),
+    latencyMs: Math.round(latencyMs), blobKB: +(blobKB.toFixed(1)), a4ok: a4ok };
+  if (photoSettings) meas[path].photoSettings = photoSettings;
+  return a4ok;
+}
+function showResult(blob, path, latencyMs, photoSettings, gen) {
+  if (gen !== startToken) return; // 구 세션 결과 격리
+  decodingInProgress = true; // 디코딩 완료(thumb.onload/onerror)까지 복사 금지
+  revokeUrl();
+  lastObjectUrl = URL.createObjectURL(blob);
+  el('resCard').style.display = 'block';
+  set('r-src', path);
+  set('r-lat', Math.round(latencyMs) + ' ms');
+  set('r-size', (blob.size / 1024).toFixed(1) + ' KB');
+  set('r-dim', '디코딩 중…');
+  const thumb = el('thumb');
+  thumb.style.display = 'block';
+  thumb.src = lastObjectUrl;
+  thumb.onload = () => {
+    if (gen !== startToken) return; // 구 세션 디코딩 콜백 격리
+    decodingInProgress = false;
+    const w = thumb.naturalWidth, h = thumb.naturalHeight;
+    const a4ok = recordResult(path, w, h, latencyMs, blob.size / 1024, photoSettings);
+    set('r-dim', w + '×' + h + ' px');
+    set('r-mp', (w * h / 1e6).toFixed(2) + ' MP');
+    set('r-a4', a4ok ? '충족' : '미달', a4ok);
+  };
+  thumb.onerror = () => {
+    if (gen !== startToken) return; // 구 세션 디코딩 콜백 격리
+    decodingInProgress = false;
+    set('r-dim', '디코딩 실패', false);
+    meas.errors.push({ path: path, name: 'DecodeError', message: 'Blob 이미지 디코딩 실패' });
+  };
+  const dl = el('dl');
+  dl.href = lastObjectUrl;
+  // Blob type에 맞는 다운로드 확장자 선택
+  const ext = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' })[blob.type] || '.jpg';
+  dl.download = 't003-' + path + '-' + Date.now() + ext;
+  dl.style.display = 'inline';
+  el('dlNote').style.display = 'none';
+}
+
+// ---- takePhoto ----
+el('btnTake').addEventListener('click', async () => {
+  hideError();
+  if (!photoCapture) {
+    showError('ImageCapture를 사용할 수 없다(미지원 또는 스트림 없음). drawImage 버튼을 사용하라.');
+    return;
+  }
+  beginCapture(); // 촬영 중 중복 클릭 방지
+  const gen = startToken; // 세션 토큰: 재시작 후 구 세션 콜백 격리
+  const t0 = performance.now();
+  let photoSettings = null;
+  let retried = false;
+  try {
+    let blob = null;
+    const pc = photoCaps;
+    try {
+      if (pc && pc.imageWidth && pc.imageWidth.max && pc.imageHeight && pc.imageHeight.max) {
+        // 1차: 최대 해상도 명시 요청
+        photoSettings = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max };
+        blob = await photoCapture.takePhoto(photoSettings);
+      } else {
+        blob = await photoCapture.takePhoto();
+      }
+    } catch (e1) {
+      if (photoSettings) {
+        // 최대 해상도 요청 실패 시 인자 없는 takePhoto()로 1회 재시도
+        photoSettings = null;
+        retried = true;
+        blob = await photoCapture.takePhoto();
+      } else {
+        throw e1;
+      }
+    }
+    if (gen !== startToken) return; // 재시작됨: 구 세션 결과 폐기
+    showResult(blob, 'takePhoto', performance.now() - t0, photoSettings, gen);
+    if (retried) showError('최대 해상도 takePhoto 실패 후 인자 없는 takePhoto 재시도로 성공했다.');
+  } catch (e) {
+    if (gen !== startToken) return; // 구 세션 오류는 새 meas를 건드리지 않는다
+    showError('takePhoto 실패\n이름: ' + e.name + '\n메시지: ' + (e.message || '(없음)'));
+    meas.errors.push({ path: 'takePhoto', name: e.name, message: e.message || '' });
+  } finally {
+    endCapture(); // stopStream() 상태면 비활성 유지
+  }
+});
+
+// ---- drawImage ----
+el('btnDraw').addEventListener('click', () => {
+  hideError();
+  if (!stream || video.videoWidth === 0) {
+    showError('캡처할 영상 프레임이 없다. 카메라를 시작하라.');
+    return;
+  }
+  beginCapture(); // 촬영 중 중복 클릭 방지
+  const gen = startToken; // 세션 토큰: 재시작 후 구 세션 콜백 격리
+  const t0 = performance.now();
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth;
+  c.height = video.videoHeight;
+  const ctx = c.getContext('2d');
+  if (!ctx) {
+    showError('canvas.getContext("2d")가 null을 반환했다.');
+    meas.errors.push({ path: 'drawImage', name: 'ContextNull', message: 'getContext("2d") returned null' });
+    endCapture();
+    return;
+  }
+  ctx.drawImage(video, 0, 0);
+  c.toBlob((blob) => {
+    if (gen !== startToken) return; // 재시작됨: 구 세션 콜백 격리
+    try {
+      if (!blob) {
+        showError('canvas.toBlob 실패 (null 반환)');
+        meas.errors.push({ path: 'drawImage', name: 'ToBlobNull', message: 'toBlob returned null' });
+        return;
+      }
+      showResult(blob, 'drawImage', performance.now() - t0, undefined, gen);
+    } finally {
+      endCapture(); // stopStream() 상태면 비활성 유지
+    }
+  }, 'image/jpeg', 0.92);
+});
+
+// ---- 실측 요약 복사 ----
+function buildSummary() {
+  const s = (v) => (v && v.width) ? (v.width + 'x' + v.height) : '미실측';
+  const st = stream && stream.getVideoTracks()[0]
+    ? stream.getVideoTracks()[0].getSettings() : null;
+  return {
+    measuredAt: new Date().toISOString(),
+    userAgent: navigator.userAgent,
+    isSecureContext: window.isSecureContext,
+    appliedConstraints: appliedConstraints,
+    stream: {
+      videoWidthHeight: video.videoWidth + 'x' + video.videoHeight,
+      settings: st,
+      // a4ok = videoWidth/videoHeight 자체(스트림 해상도)의 A4 판정
+      a4ok: (video.videoWidth >= A4_W && video.videoHeight >= A4_H)
+        || (video.videoWidth >= A4_H && video.videoHeight >= A4_W)
+    },
+    anyA4Ok: (meas.takePhoto && meas.takePhoto.a4ok) || (meas.drawImage && meas.drawImage.a4ok) || false,
+    photoCapabilitiesMax: (el('photocaps').textContent || ''),
+    takePhoto: meas.takePhoto,
+    drawImage: meas.drawImage,
+    errors: meas.errors,
+    note: 'takePhoto=' + s(meas.takePhoto) + ', drawImage=' + s(meas.drawImage)
+      + ', A4 300dpi(2480x3508) 기준, 회전 허용'
+  };
+}
+el('btnCopy').addEventListener('click', async () => {
+  hideError();
+  if (decodingInProgress) {
+    showError('썸네일 디코딩이 진행 중이다. 완료 후 다시 복사하라.');
+    return;
+  }
+  const text = JSON.stringify(buildSummary(), null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+    el('btnCopy').textContent = '복사됨 (JSON)';
+    setTimeout(() => { el('btnCopy').textContent = '실측 요약 복사'; }, 2000);
+  } catch (e) {
+    summaryOut.value = text;
+    summaryOut.style.display = 'block';
+    summaryOut.focus();
+    summaryOut.select();
+    showError('클립보드 복사 실패(' + e.name + ') — 아래 textarea에서 수동 복사하라.');
+  }
+});
+
+// ---- 저장 안내 ----
+el('dl').addEventListener('click', () => {
+  el('dlNote').style.display = 'inline';
+});
+</script>
+</body>
+</html>

@@ -126,12 +126,16 @@
     #pdfBar {
       position: absolute; left: 12px; right: 12px;
       bottom: calc(108px + env(safe-area-inset-bottom, 0px));
-      z-index: 40; display: none;
+      z-index: 60; display: none;
       align-items: center; justify-content: space-between; gap: 8px;
       padding: 10px 12px; border-radius: 14px;
       background: rgba(20,20,20,.92);
     }
     #pdfBar.show { display: flex; }
+    body.modal-open #pdfBar {
+      top: calc(58px + env(safe-area-inset-top, 0px));
+      bottom: auto;
+    }
     #pdfBar b { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #pdfBar .row { display: flex; gap: 8px; flex: 0 0 auto; }
     #pdfBar button {
@@ -156,34 +160,91 @@
       width: 40px; height: 40px; border: 0; border-radius: 50%;
       background: rgba(255,255,255,.1); color: #fff; font-size: 18px;
     }
+    #modalTitle { font-size: 14px; font-weight: 700; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #previewWrap {
-      flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
-      padding: 0 16px;
+      flex: 1 1 auto; min-height: 35%; display: flex; align-items: center; justify-content: center;
+      padding: 0 10px; position: relative; min-width: 0; touch-action: pan-y;
     }
     #previewWrap img {
       max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;
     }
+    .navBtn {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      width: 38px; height: 48px; padding: 0; border: 0; border-radius: 12px;
+      background: rgba(0,0,0,.5); color: #fff; font-size: 24px; line-height: 1;
+      z-index: 2; display: none; align-items: center; justify-content: center;
+    }
+    .navBtn.on { display: flex; }
+    #navPrev { left: 4px; }
+    #navNext { right: 4px; }
     #actions {
-      display: flex; justify-content: center; gap: 8px;
-      padding: 10px 12px;
+      display: flex; justify-content: center; flex-wrap: nowrap; gap: 6px;
+      padding: 8px 8px; min-width: 0; overflow: hidden;
     }
     #actions button {
-      height: 40px; padding: 0 14px; border: 0; border-radius: 12px;
-      background: rgba(255,255,255,.12); color: #f3f3f3; font-size: 13px; font-weight: 650;
+      flex: 1 1 0; min-width: 0; height: 38px; padding: 0 6px; border: 0; border-radius: 12px;
+      background: rgba(255,255,255,.12); color: #f3f3f3; font-size: 12px; font-weight: 650;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #actions button.danger { background: rgba(220,38,38,.28); }
     #actions button[disabled] { opacity: .4; }
+    #selRow {
+      display: flex; justify-content: center; padding: 0 8px 8px; min-width: 0;
+    }
+    #btnSelToggle {
+      width: 100%; max-width: 420px; height: 38px; padding: 0 10px; border: 0; border-radius: 12px;
+      background: #34d399; color: #06281c; font-size: 13px; font-weight: 750;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #btnSelToggle.off { background: rgba(255,255,255,.14); color: #cfcfcf; }
+    #selBar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+      padding: 0 10px 4px; min-width: 0; width: 100%;
+    }
+    #selAll {
+      flex: 0 0 auto; height: 30px; padding: 0 10px; border: 1px solid rgba(255,255,255,.22);
+      border-radius: 10px; background: rgba(255,255,255,.08); color: #e8e8e8;
+      font-size: 12px; font-weight: 650; white-space: nowrap;
+    }
+    #selInfo {
+      flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; justify-content: flex-end;
+      font-size: 12px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #selInfo b { color: #f2f2f2; font-weight: 700; }
     #strip {
       display: flex; gap: 8px; overflow-x: auto;
-      padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+      padding: 6px 14px 8px;
       touch-action: pan-x;
     }
-    #strip button {
-      flex: 0 0 auto; width: 56px; height: 72px; padding: 0; overflow: hidden;
+    .stripItem {
+      flex: 0 0 auto; width: 56px; height: 72px;
+      position: relative;
+    }
+    .stripThumb {
+      width: 100%; height: 100%; padding: 0; overflow: hidden;
       border: 2px solid transparent; border-radius: 8px; background: #1a1a1a;
     }
-    #strip button.on { border-color: #e8e8e8; }
-    #strip img { width: 100%; height: 100%; object-fit: cover; }
+    .stripItem.on .stripThumb { border-color: #e8e8e8; }
+    .stripItem.unsel img { opacity: .45; }
+    #strip img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .chkBtn {
+      position: absolute; right: -4px; top: -4px;
+      width: 28px; height: 28px; padding: 0; border-radius: 50%;
+      background: rgba(17,17,17,.62); color: #06281c;
+      border: 1.5px solid rgba(255,255,255,.4);
+      font-size: 11px; font-weight: 800; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 2;
+    }
+    .chkBtn.on { background: #34d399; border-color: #34d399; }
+    #modalPdfBtn {
+      flex: 0 0 auto; margin: 0 14px calc(14px + env(safe-area-inset-bottom, 0px));
+      height: 46px; border: 0; border-radius: 14px;
+      background: #f3f3f3; color: #111; font-size: 14px; font-weight: 750;
+      display: none;
+    }
+    #modal.show #modalPdfBtn { display: block; }
+    #modalPdfBtn[disabled] { background: rgba(255,255,255,.12); color: rgba(255,255,255,.45); }
     #editorHost {
       flex: 1; min-height: 0; position: relative;
       touch-action: none; background: #060606;
@@ -252,16 +313,28 @@
     </div>
     <div id="modal">
       <div id="modalHead">
-        <span></span>
+        <span id="modalTitle">미리보기</span>
         <button id="modalClose" type="button" aria-label="닫기">×</button>
       </div>
-      <div id="previewWrap"><img id="previewImg" alt=""></div>
+      <div id="previewWrap">
+        <button id="navPrev" class="navBtn" type="button" aria-label="이전">‹</button>
+        <img id="previewImg" alt="">
+        <button id="navNext" class="navBtn" type="button" aria-label="다음">›</button>
+      </div>
+      <div id="selRow">
+        <button id="btnSelToggle" type="button">✓ PDF 포함</button>
+      </div>
       <div id="actions">
         <button id="btnCorners" type="button">영역 수정</button>
         <button id="btnToggle" type="button">보정 보기</button>
         <button id="btnDelete" class="danger" type="button">삭제</button>
       </div>
+      <div id="selBar">
+        <button id="selAll" type="button">전체 선택</button>
+        <span id="selInfo"><b id="selCount">선택 0장</b><span> · </span><span id="selPos">제외됨</span></span>
+      </div>
       <div id="strip"></div>
+      <button id="modalPdfBtn" type="button" disabled>변환할 이미지 선택</button>
     </div>
     <div id="editorLayer">
       <div id="editorHead">
@@ -320,11 +393,24 @@
     const pdfBarClose = document.getElementById('pdfBarClose');
     const modal = document.getElementById('modal');
     const modalClose = document.getElementById('modalClose');
+    const modalTitle = document.getElementById('modalTitle');
+    const previewWrap = document.getElementById('previewWrap');
     const previewImg = document.getElementById('previewImg');
+    const navPrev = document.getElementById('navPrev');
+    const navNext = document.getElementById('navNext');
+    const btnSelToggle = document.getElementById('btnSelToggle');
     const btnCorners = document.getElementById('btnCorners');
     const btnToggle = document.getElementById('btnToggle');
     const btnDelete = document.getElementById('btnDelete');
+    const selAll = document.getElementById('selAll');
+    const selCount = document.getElementById('selCount');
+    const selPos = document.getElementById('selPos');
     const strip = document.getElementById('strip');
+    const modalPdfBtn = document.getElementById('modalPdfBtn');
+    let swipeX0 = 0;
+    let swipeY0 = 0;
+    let swipeLock = false;
+    let swipeIgnore = true;
     const editorLayer = document.getElementById('editorLayer');
     const editorHost = document.getElementById('editorHost');
     const editorClose = document.getElementById('editorClose');
@@ -340,6 +426,7 @@
     let detectPaused = false;
     let capturing = false;
     let buildingPdf = false;
+    let pdfGen = 0;
     let autoOn = false;
     let editAfterCapture = true;
     let stableFrames = 0;
@@ -993,6 +1080,7 @@
         const start = (ev) => {
           ev.preventDefault();
           showLupe(true);
+          drawLupe();
           nudge(dx, dy);
           if (holdTimer) clearTimeout(holdTimer);
           if (holdInterval) clearInterval(holdInterval);
@@ -1263,7 +1351,6 @@
       let pinchDist0 = 0;
       let pinchZoom0 = 1;
       let pinchMid0 = null;
-      let pinchPan0 = { x: 0, y: 0 };
       let panLast = null;
       let moved = false;
 
@@ -1278,7 +1365,6 @@
         pinchDist0 = dist2(pair[0].x, pair[0].y, pair[1].x, pair[1].y) || 1;
         pinchZoom0 = zoom;
         pinchMid0 = { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
-        pinchPan0 = { x: panX, y: panY };
       }
 
       function hitHandle(sp) {
@@ -1529,6 +1615,7 @@
       if (!p || editorLayer.classList.contains('show')) return;
       const token = ++editorToken;
       detectPaused = true;
+      hidePdfBar();
       clearOverlay();
       editorLayer.classList.add('show');
       clearNode(editorHost);
@@ -1601,7 +1688,8 @@
           correctedBlob,
           thumbUrl,
           corners,
-          usingCorrected: usedWarp
+          usingCorrected: usedWarp,
+          selected: true
         };
         pages.push(page);
         hidePdfBar();
@@ -1623,13 +1711,44 @@
       }
     }
 
+    function selectedPages() {
+      const out = [];
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i].selected) out.push(pages[i]);
+      }
+      return out;
+    }
+
+    function selectedIndexOf(p) {
+      if (!p || !p.selected) return -1;
+      let n = 0;
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i].selected) {
+          n += 1;
+          if (pages[i] === p) return n;
+        }
+      }
+      return -1;
+    }
+
+    function pageIndexOfId(id) {
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i].id === id) return i;
+      }
+      return -1;
+    }
+
     function renderChrome() {
       const n = pages.length;
-      pdfCount.textContent = String(n);
+      const sel = selectedPages();
+      const sn = sel.length;
+      pdfCount.textContent = String(sn);
       badge.textContent = String(n);
       badge.style.display = n ? 'block' : 'none';
-      pdfBtn.disabled = buildingPdf || n < 1;
+      pdfBtn.disabled = n < 1;
       pdfBtn.classList.toggle('active', n >= 1);
+      const pdfLabel = pdfBtn.querySelector('span:not(#pdfCount)');
+      if (pdfLabel) pdfLabel.textContent = n ? '미리보기' : 'PDF';
       const last = pages[n - 1];
       const frame = thumbBtn.querySelector('.thumb-frame');
       if (frame) {
@@ -1644,6 +1763,32 @@
           thumbBtn.classList.add('empty');
         }
       }
+      if (modal.classList.contains('show')) renderSelectUi();
+    }
+
+    function renderSelectUi() {
+      const n = pages.length;
+      const sel = selectedPages();
+      const sn = sel.length;
+      modalTitle.textContent = '미리보기 · ' + sn + '/' + n + ' 선택';
+      selCount.textContent = '선택 ' + sn + '장';
+      const cur = currentPage();
+      const outN = selectedIndexOf(cur);
+      selPos.textContent = outN > 0 ? ('출력 ' + outN + '번') : '제외됨';
+      const allOn = n > 0 && sn === n;
+      selAll.textContent = allOn ? '전체 해제' : '전체 선택';
+      if (cur) {
+        btnSelToggle.textContent = cur.selected ? '✓ PDF 포함' : 'PDF 제외';
+        btnSelToggle.classList.toggle('off', !cur.selected);
+      }
+      const idx = pageIndexOfId(selectedId);
+      const many = n >= 2;
+      navPrev.classList.toggle('on', many);
+      navNext.classList.toggle('on', many);
+      navPrev.disabled = !many || idx <= 0;
+      navNext.disabled = !many || idx < 0 || idx >= n - 1;
+      modalPdfBtn.disabled = buildingPdf || sn < 1;
+      modalPdfBtn.textContent = sn < 1 ? '변환할 이미지 선택' : ('선택한 ' + sn + '장 PDF 변환');
     }
 
     function currentPage() {
@@ -1683,11 +1828,18 @@
 
     function renderStrip() {
       clearNode(strip);
+      let outN = 0;
       for (let i = 0; i < pages.length; i++) {
         const p = pages[i];
+        if (p.selected) outN += 1;
+        const rank = p.selected ? outN : 0;
+        const item = document.createElement('div');
+        item.className = 'stripItem';
+        if (p.id === selectedId) item.classList.add('on');
+        if (!p.selected) item.classList.add('unsel');
         const b = document.createElement('button');
         b.type = 'button';
-        if (p.id === selectedId) b.classList.add('on');
+        b.className = 'stripThumb';
         const img = document.createElement('img');
         img.alt = '';
         img.src = p.thumbUrl;
@@ -1696,9 +1848,38 @@
           selectedId = p.id;
           setPreview(p);
           renderStrip();
+          renderSelectUi();
         });
-        strip.appendChild(b);
+        const chk = document.createElement('button');
+        chk.type = 'button';
+        chk.className = 'chkBtn' + (p.selected ? ' on' : '');
+        chk.textContent = p.selected ? String(rank) : '';
+        chk.setAttribute('aria-label', p.selected ? 'PDF 제외' : 'PDF 포함');
+        chk.addEventListener('click', (e) => {
+          e.stopPropagation();
+          p.selected = !p.selected;
+          hidePdfBar();
+          renderChrome();
+          renderStrip();
+        });
+        item.appendChild(b);
+        item.appendChild(chk);
+        strip.appendChild(item);
       }
+    }
+
+    function showPageAt(idx) {
+      if (idx < 0 || idx >= pages.length) return;
+      selectedId = pages[idx].id;
+      setPreview(pages[idx]);
+      renderStrip();
+      renderSelectUi();
+    }
+
+    function stepPage(delta) {
+      const idx = pageIndexOfId(selectedId);
+      if (idx < 0) return;
+      showPageAt(idx + delta);
     }
 
     function openModal() {
@@ -1707,12 +1888,15 @@
       clearOverlay();
       if (!selectedId || !currentPage()) selectedId = pages[pages.length - 1].id;
       modal.classList.add('show');
+      document.body.classList.add('modal-open');
       setPreview(currentPage());
       renderStrip();
+      renderSelectUi();
     }
 
     function closeModal() {
       modal.classList.remove('show');
+      document.body.classList.remove('modal-open');
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
         previewUrl = null;
@@ -1737,6 +1921,7 @@
       const p = currentPage();
       if (!p || btnToggle.disabled) return;
       p.usingCorrected = !p.usingCorrected;
+      hidePdfBar();
       setPreview(p);
       await refreshThumb(p);
     }
@@ -1760,6 +1945,7 @@
       renderChrome();
       setPreview(currentPage());
       renderStrip();
+      renderSelectUi();
     }
 
     async function applyCorners(p, corners) {
@@ -1794,11 +1980,12 @@
           if (seq !== p.applySeq || !pages.includes(p)) return;
           p.corners = corners;
           p.usingCorrected = true;
+          hidePdfBar();
           if (p.id === selectedId && modal.classList.contains('show')) setPreview(p);
           await refreshThumb(p);
         }
       } catch (_e) {
-        toast('보정 실패');
+        if (seq === p.applySeq) toast('보정 실패');
       } finally {
         if (out) releaseCanvas(out);
         if (src) releaseCanvas(src);
@@ -1813,6 +2000,7 @@
     }
 
     function hidePdfBar() {
+      pdfGen += 1;
       pdfBar.classList.remove('show');
       lastPdfBlob = null;
       revokePdfUrl();
@@ -1830,21 +2018,27 @@
       a.remove();
     }
 
-    async function buildPdf() {
+    async function buildPdf(list) {
       if (buildingPdf) return;
-      if (!pages.length) return;
+      const targets = Array.isArray(list) ? list.filter((p) => p && p.selected) : selectedPages();
+      if (!targets.length) {
+        toast('변환할 이미지를 선택하세요');
+        return;
+      }
       if (!window.PDFLib) {
         toast('PDF 생성 실패');
         return;
       }
+      const blobs = targets.map((p) => displayBlobOf(p));
+      const gen = pdfGen;
       buildingPdf = true;
       pdfBtn.disabled = true;
+      modalPdfBtn.disabled = true;
       try {
         const PDFDocument = window.PDFLib.PDFDocument;
         const pdfDoc = await PDFDocument.create();
-        for (let i = 0; i < pages.length; i++) {
-          const p = pages[i];
-          const bytes = await displayBlobOf(p).arrayBuffer();
+        for (let i = 0; i < blobs.length; i++) {
+          const bytes = await blobs[i].arrayBuffer();
           const jpg = await pdfDoc.embedJpg(bytes);
           const landscape = jpg.width > jpg.height;
           const pw = landscape ? A4_H : A4_W;
@@ -1861,10 +2055,11 @@
           });
         }
         const bytes = await pdfDoc.save();
+        if (gen !== pdfGen || tornDown) return;
         lastPdfBlob = new Blob([bytes], { type: 'application/pdf' });
         lastPdfName = stampName();
         triggerDownload(lastPdfBlob, lastPdfName);
-        pdfBarTitle.textContent = 'PDF · ' + pages.length + '쪽';
+        pdfBarTitle.textContent = 'PDF · ' + blobs.length + '쪽';
         shareBtn.style.display = 'none';
         if (typeof navigator.canShare === 'function') {
           const file = new File([lastPdfBlob], lastPdfName, { type: 'application/pdf' });
@@ -1921,13 +2116,58 @@
     startBtn.addEventListener('click', () => { startCamera(); });
     shutter.addEventListener('click', () => { capturePage(); });
     thumbBtn.addEventListener('click', () => { openModal(); });
-    pdfBtn.addEventListener('click', () => { buildPdf(); });
+    pdfBtn.addEventListener('click', () => { openModal(); });
     reDownload.addEventListener('click', () => {
       if (lastPdfBlob) triggerDownload(lastPdfBlob, lastPdfName);
     });
     shareBtn.addEventListener('click', () => { sharePdf(); });
     pdfBarClose.addEventListener('click', () => { hidePdfBar(); });
     modalClose.addEventListener('click', () => { closeModal(); });
+    navPrev.addEventListener('click', () => { stepPage(-1); });
+    navNext.addEventListener('click', () => { stepPage(1); });
+    btnSelToggle.addEventListener('click', () => {
+      const p = currentPage();
+      if (!p) return;
+      p.selected = !p.selected;
+      hidePdfBar();
+      renderChrome();
+      renderStrip();
+    });
+    selAll.addEventListener('click', () => {
+      const allOn = pages.length > 0 && selectedPages().length === pages.length;
+      for (let i = 0; i < pages.length; i++) pages[i].selected = !allOn;
+      hidePdfBar();
+      renderChrome();
+      renderStrip();
+    });
+    modalPdfBtn.addEventListener('click', () => { buildPdf(selectedPages()); });
+    previewWrap.addEventListener('touchstart', (e) => {
+      swipeIgnore = true;
+      swipeLock = false;
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target && e.target.closest && e.target.closest('.navBtn')) return;
+      swipeIgnore = false;
+      swipeX0 = e.touches[0].clientX;
+      swipeY0 = e.touches[0].clientY;
+    }, { passive: true });
+    previewWrap.addEventListener('touchmove', (e) => {
+      if (swipeIgnore || !e.touches || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - swipeX0;
+      const dy = e.touches[0].clientY - swipeY0;
+      if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy) * 1.4) swipeLock = true;
+    }, { passive: true });
+    previewWrap.addEventListener('touchend', (e) => {
+      const ignored = swipeIgnore;
+      swipeIgnore = true;
+      if (ignored || !swipeLock) { swipeLock = false; return; }
+      swipeLock = false;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - swipeX0;
+      if (dx <= -40) stepPage(1);
+      else if (dx >= 40) stepPage(-1);
+    }, { passive: true });
+    previewWrap.addEventListener('touchcancel', () => { swipeIgnore = true; swipeLock = false; }, { passive: true });
     btnCorners.addEventListener('click', () => { openEditor(currentPage(), false); });
     btnToggle.addEventListener('click', () => { toggleOrigCorr(); });
     btnDelete.addEventListener('click', () => { deletePage(); });

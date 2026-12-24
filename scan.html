@@ -127,20 +127,22 @@
       position: absolute; left: 12px; right: 12px;
       bottom: calc(108px + env(safe-area-inset-bottom, 0px));
       z-index: 60; display: none;
-      align-items: center; justify-content: space-between; gap: 8px;
-      padding: 10px 12px; border-radius: 14px;
+      align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; border-radius: 14px;
       background: rgba(20,20,20,.92);
+      overflow: hidden; min-width: 0;
     }
     #pdfBar.show { display: flex; }
     body.modal-open #pdfBar {
       top: calc(58px + env(safe-area-inset-top, 0px));
       bottom: auto;
     }
-    #pdfBar b { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #pdfBar .row { display: flex; gap: 8px; flex: 0 0 auto; }
+    #pdfBar b { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #pdfBar .row { display: flex; gap: 6px; flex: 0 0 auto; min-width: 0; }
     #pdfBar button {
-      height: 34px; padding: 0 12px; border: 0; border-radius: 10px;
-      background: #efefef; color: #111; font-size: 13px; font-weight: 650;
+      height: 32px; padding: 0 8px; border: 0; border-radius: 10px;
+      background: #efefef; color: #111; font-size: 12px; font-weight: 650;
+      white-space: nowrap;
     }
     #pdfBar button.ghost { background: rgba(255,255,255,.12); color: #f2f2f2; }
 
@@ -182,8 +184,8 @@
       padding: 8px 8px; min-width: 0; overflow: hidden;
     }
     #actions button {
-      flex: 1 1 0; min-width: 0; height: 38px; padding: 0 6px; border: 0; border-radius: 12px;
-      background: rgba(255,255,255,.12); color: #f3f3f3; font-size: 12px; font-weight: 650;
+      flex: 1 1 0; min-width: 0; height: 38px; padding: 0 4px; border: 0; border-radius: 12px;
+      background: rgba(255,255,255,.12); color: #f3f3f3; font-size: 11px; font-weight: 650;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #actions button.danger { background: rgba(220,38,38,.28); }
@@ -287,7 +289,7 @@
     <canvas id="overlay"></canvas>
     <div id="flash"></div>
     <button id="autoBtn" type="button" aria-pressed="false">자동</button>
-    <button id="editBtn" type="button" class="on" aria-pressed="true">편집</button>
+    <button id="editBtn" type="button" aria-pressed="false">편집</button>
     <div id="bar">
       <button id="thumbBtn" class="empty" type="button" aria-label="페이지">
         <span class="thumb-frame"></span>
@@ -306,7 +308,8 @@
     <div id="pdfBar">
       <b id="pdfBarTitle">PDF</b>
       <div class="row">
-        <button id="reDownload" class="ghost" type="button">다시 받기</button>
+        <button id="openPdfBtn" type="button">열기</button>
+        <button id="reDownload" class="ghost" type="button">저장</button>
         <button id="shareBtn" type="button" style="display:none">공유</button>
         <button id="pdfBarClose" class="ghost" type="button" aria-label="닫기">×</button>
       </div>
@@ -326,7 +329,8 @@
       </div>
       <div id="actions">
         <button id="btnCorners" type="button">영역 수정</button>
-        <button id="btnToggle" type="button">보정 보기</button>
+        <button id="btnFilter" type="button">필터:문서</button>
+        <button id="btnToggle" type="button">원본 보기</button>
         <button id="btnDelete" class="danger" type="button">삭제</button>
       </div>
       <div id="selBar">
@@ -348,15 +352,19 @@
   <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script type="module">
     const SCANIC_URL = 'https://cdn.jsdelivr.net/npm/scanic@1.8.0/dist/scanic.js';
+    const ML_ASSET = 'https://cdn.jsdelivr.net/npm/scanic-ml@0.2.0/dist/';
     const A4_W = 595.28;
     const A4_H = 841.89;
-    const DETECT_MS = 250;
+    const PDF_MARGIN = 10;
+    const DETECT_MS = 450;
     const AUTO_NEED = 3;
     const AUTO_CONF = 0.6;
     const AUTO_COOLDOWN = 2200;
     const JPEG_ORIG = 0.92;
     const JPEG_CORR = 0.9;
-    const MAX_OUT_SIDE = 3000;
+    const MAX_OUT_SIDE = 2480;
+    const FILTER_MODES = ['doc', 'bw', 'color'];
+    const FILTER_LABELS = { doc: '필터:문서', bw: '필터:흑백', color: '필터:원본' };
     const QUAD_MIN = 40;
     const HIT_RADIUS = 26;
     const LUPE_ZOOM = 3.5;
@@ -388,6 +396,7 @@
     const toastEl = document.getElementById('toast');
     const pdfBar = document.getElementById('pdfBar');
     const pdfBarTitle = document.getElementById('pdfBarTitle');
+    const openPdfBtn = document.getElementById('openPdfBtn');
     const reDownload = document.getElementById('reDownload');
     const shareBtn = document.getElementById('shareBtn');
     const pdfBarClose = document.getElementById('pdfBarClose');
@@ -400,6 +409,7 @@
     const navNext = document.getElementById('navNext');
     const btnSelToggle = document.getElementById('btnSelToggle');
     const btnCorners = document.getElementById('btnCorners');
+    const btnFilter = document.getElementById('btnFilter');
     const btnToggle = document.getElementById('btnToggle');
     const btnDelete = document.getElementById('btnDelete');
     const selAll = document.getElementById('selAll');
@@ -417,7 +427,8 @@
     const edBar = document.getElementById('edBar');
 
     let ScannerCtor = null;
-    let scanner = null;
+    let mlScanner = null;
+    let classicalScanner = null;
     let stream = null;
     let startToken = 0;
     let startInFlight = false;
@@ -427,8 +438,9 @@
     let capturing = false;
     let buildingPdf = false;
     let pdfGen = 0;
+    let pendingOps = 0;
     let autoOn = false;
-    let editAfterCapture = true;
+    let editAfterCapture = false;
     let stableFrames = 0;
     let lastAutoAt = 0;
     let pages = [];
@@ -503,8 +515,12 @@
     async function rasterizeBlob(blob) {
       if (typeof createImageBitmap === 'function') {
         try {
-          return await createImageBitmap(blob);
-        } catch (_e) { /* img fallback */ }
+          return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        } catch (_e1) {
+          try {
+            return await createImageBitmap(blob);
+          } catch (_e2) { /* img fallback */ }
+        }
       }
       return blobToImage(blob);
     }
@@ -667,7 +683,7 @@
         liveUi(true);
         syncOverlay();
         detectPaused = modal.classList.contains('show') || editorLayer.classList.contains('show');
-        if (scanner && !detectPaused) scheduleDetect();
+        if ((mlScanner || classicalScanner) && !detectPaused) scheduleDetect();
       } catch (_err) {
         if (token === startToken) liveUi(false);
       } finally {
@@ -695,16 +711,17 @@
       detectTimer = 0;
       if (tornDown) return;
       if (detectInFlight || detectPaused || capturing) return;
-      if (!scanner || view.readyState < 2 || !view.videoWidth) {
+      const sc = mlScanner || classicalScanner;
+      if (!sc || view.readyState < 2 || !view.videoWidth) {
         scheduleDetect();
         return;
       }
       detectInFlight = true;
       syncOverlay();
       try {
-        const res = await scanner.scan(view, {
+        const res = await sc.scan(view, {
           mode: 'detect',
-          minDetectionConfidence: 0.45
+          minDetectionConfidence: mlScanner ? 0.35 : 0.40
         });
         if (!detectPaused && !capturing && !tornDown) {
           if (res && res.corners) {
@@ -764,24 +781,218 @@
       return drawSource(view);
     }
 
-    async function extractCorrected(sourceCanvas, corners) {
-      if (!scanner) return null;
+    function beginOp() { pendingOps += 1; }
+    function endOp() { pendingOps = Math.max(0, pendingOps - 1); }
+
+    function cornersOk(corners, w, h) {
+      return !!(corners && quadValid(corners, w, h));
+    }
+
+    function fitMaxSide(canvas) {
+      if (!canvas) return null;
+      const w = canvas.width;
+      const h = canvas.height;
+      const cap = MAX_OUT_SIDE;
+      if (!w || !h) {
+        releaseCanvas(canvas);
+        return null;
+      }
+      if (w <= cap && h <= cap) return canvas;
+      const scale = cap / Math.max(w, h);
+      const out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(w * scale));
+      out.height = Math.max(1, Math.round(h * scale));
+      const ctx = out.getContext('2d');
+      if (!ctx) {
+        releaseCanvas(out);
+        return canvas;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, out.width, out.height);
+      releaseCanvas(canvas);
+      return out;
+    }
+
+    function dilate3(src, w, h) {
+      const s = src.data;
+      const out = new ImageData(w, h);
+      const d = out.data;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let mr = 0, mg = 0, mb = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = Math.min(h - 1, Math.max(0, y + dy));
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = Math.min(w - 1, Math.max(0, x + dx));
+              const i = (yy * w + xx) * 4;
+              if (s[i] > mr) mr = s[i];
+              if (s[i + 1] > mg) mg = s[i + 1];
+              if (s[i + 2] > mb) mb = s[i + 2];
+            }
+          }
+          const o = (y * w + x) * 4;
+          d[o] = mr; d[o + 1] = mg; d[o + 2] = mb; d[o + 3] = 255;
+        }
+      }
+      return out;
+    }
+
+    function blur3(src, w, h) {
+      const s = src.data;
+      const out = new ImageData(w, h);
+      const d = out.data;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= h) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= w) continue;
+              const i = (yy * w + xx) * 4;
+              r += s[i]; g += s[i + 1]; b += s[i + 2]; n += 1;
+            }
+          }
+          const o = (y * w + x) * 4;
+          d[o] = r / n; d[o + 1] = g / n; d[o + 2] = b / n; d[o + 3] = 255;
+        }
+      }
+      return out;
+    }
+
+    function toneCurve(norm) {
+      if (norm >= 232) return 255;
+      const t = Math.min(1, Math.max(0, norm / 232));
+      return Math.round(255 * Math.pow(t, 1.32));
+    }
+
+    function enhanceDocumentCanvas(srcCanvas, mode) {
+      if (!srcCanvas || mode === 'color') return null;
+      const W = srcCanvas.width;
+      const H = srcCanvas.height;
+      if (!W || !H) return null;
+      const bgW = Math.max(24, Math.min(96, Math.round(W / 24)));
+      const bgH = Math.max(24, Math.min(96, Math.round(H / 24)));
+      const small = document.createElement('canvas');
+      const bgC = document.createElement('canvas');
+      let out = document.createElement('canvas');
       try {
-        let res;
-        if (corners) {
-          res = await scanner.extract(sourceCanvas, corners, { output: 'canvas' });
-        } else {
-          res = await scanner.scan(sourceCanvas, {
-            mode: 'extract',
-            output: 'canvas',
-            minDetectionConfidence: 0.4
-          });
+        small.width = bgW;
+        small.height = bgH;
+        const sctx = small.getContext('2d');
+        if (!sctx) return null;
+        sctx.imageSmoothingEnabled = true;
+        sctx.drawImage(srcCanvas, 0, 0, bgW, bgH);
+        let map = sctx.getImageData(0, 0, bgW, bgH);
+        map = dilate3(map, bgW, bgH);
+        map = dilate3(map, bgW, bgH);
+        map = blur3(map, bgW, bgH);
+        map = blur3(map, bgW, bgH);
+        sctx.putImageData(map, 0, 0);
+        bgC.width = W;
+        bgC.height = H;
+        const bgx = bgC.getContext('2d');
+        const srcx = srcCanvas.getContext('2d');
+        if (!bgx || !srcx) return null;
+        bgx.imageSmoothingEnabled = true;
+        bgx.drawImage(small, 0, 0, W, H);
+        const bgData = bgx.getImageData(0, 0, W, H);
+        const srcData = srcx.getImageData(0, 0, W, H);
+        const px = srcData.data;
+        const bg = bgData.data;
+        for (let i = 0; i < px.length; i += 4) {
+          let nr = (px[i] / Math.max(bg[i], 45)) * 255;
+          let ng = (px[i + 1] / Math.max(bg[i + 1], 45)) * 255;
+          let nb = (px[i + 2] / Math.max(bg[i + 2], 45)) * 255;
+          nr = toneCurve(nr);
+          ng = toneCurve(ng);
+          nb = toneCurve(nb);
+          if (mode === 'bw') {
+            const Y = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+            let v;
+            if (Y >= 210) v = 255;
+            else if (Y <= 125) v = Math.round(Y * 0.45);
+            else {
+              const t = (Y - 125) / (210 - 125);
+              const lo = 125 * 0.45;
+              v = Math.round(lo + t * (255 - lo));
+            }
+            px[i] = v; px[i + 1] = v; px[i + 2] = v;
+          } else {
+            px[i] = nr; px[i + 1] = ng; px[i + 2] = nb;
+          }
         }
-        if (res && res.output && res.output.width) {
-          return res;
+        out.width = W;
+        out.height = H;
+        const octx = out.getContext('2d');
+        if (!octx) return null;
+        octx.putImageData(srcData, 0, 0);
+        const ready = out;
+        out = null;
+        return ready;
+      } finally {
+        releaseCanvas(small);
+        releaseCanvas(bgC);
+        if (out) releaseCanvas(out);
+      }
+    }
+
+    async function blobsFromCrop(cropCanvas, filterMode) {
+      const croppedBlob = await canvasToBlob(cropCanvas, 'image/jpeg', JPEG_CORR);
+      if (filterMode === 'color') {
+        return { croppedBlob, enhancedBlob: croppedBlob };
+      }
+      const enh = enhanceDocumentCanvas(cropCanvas, filterMode || 'doc');
+      try {
+        if (!enh) return { croppedBlob, enhancedBlob: croppedBlob };
+        const enhancedBlob = await canvasToBlob(enh, 'image/jpeg', JPEG_CORR);
+        return { croppedBlob, enhancedBlob };
+      } finally {
+        if (enh) releaseCanvas(enh);
+      }
+    }
+
+    async function tryExtractScan(sc, sourceCanvas, minConf) {
+      if (!sc) return null;
+      const iw = sourceCanvas.width;
+      const ih = sourceCanvas.height;
+      try {
+        const res = await sc.scan(sourceCanvas, {
+          mode: 'extract',
+          output: 'canvas',
+          minDetectionConfidence: minConf
+        });
+        if (!res || !cornersOk(res.corners, iw, ih)) return null;
+        if (res.output && res.output.width) {
+          return { canvas: fitMaxSide(res.output), corners: res.corners };
         }
-      } catch (_e) { /* original fallback */ }
+        const fb = extractHomography(sourceCanvas, res.corners);
+        if (fb) return { canvas: fb, corners: res.corners };
+      } catch (_e) { /* next */ }
       return null;
+    }
+
+    async function autoDetectAndExtract(sourceCanvas) {
+      let got = await tryExtractScan(mlScanner, sourceCanvas, 0.35);
+      if (!got) got = await tryExtractScan(classicalScanner, sourceCanvas, 0.40);
+      return got;
+    }
+
+    async function extractWithCorners(sourceCanvas, corners) {
+      const list = [mlScanner, classicalScanner];
+      for (let i = 0; i < list.length; i++) {
+        const sc = list[i];
+        if (!sc) continue;
+        try {
+          const res = await sc.extract(sourceCanvas, corners, { output: 'canvas' });
+          if (res && res.output && res.output.width) {
+            return fitMaxSide(res.output);
+          }
+        } catch (_e) { /* next */ }
+      }
+      return extractHomography(sourceCanvas, corners);
     }
 
     // ---------- 정밀 영역 편집기 유틸 ----------
@@ -1510,19 +1721,23 @@
 
       // ---- 프리셋 ----
       async function presetAuto() {
-        if (!scanner) {
-          toast('자동 검출 불가');
-          return;
-        }
+        const list = [mlScanner, classicalScanner];
         try {
-          const res = await scanner.scan(srcCanvas, { mode: 'detect', minDetectionConfidence: 0.45 });
-          if (destroyed) return;
-          if (res && res.corners) {
-            const clamped = clampCorners(res.corners, iw, ih);
-            if (quadValid(clamped, iw, ih)) {
-              corners = clamped;
-              draw();
-              return;
+          for (let i = 0; i < list.length; i++) {
+            const sc = list[i];
+            if (!sc) continue;
+            const res = await sc.scan(srcCanvas, {
+              mode: 'detect',
+              minDetectionConfidence: i === 0 && mlScanner ? 0.35 : 0.40
+            });
+            if (destroyed) return;
+            if (res && res.corners) {
+              const clamped = clampCorners(res.corners, iw, ih);
+              if (quadValid(clamped, iw, ih)) {
+                corners = clamped;
+                draw();
+                return;
+              }
             }
           }
           toast('자동 검출 실패');
@@ -1541,16 +1756,27 @@
       }
 
       // ---- 확인/취소 ----
-      function applyEditor() {
+      async function applyEditor() {
         if (destroyed) return;
         const final = clampCorners(corners, iw, ih);
         if (!quadValid(final, iw, ih)) {
           toast('영역이 올바르지 않습니다');
           return;
         }
-        const cb = onConfirmHook;
-        destroySelf(true);
-        if (cb) cb(final);
+        btnApply.disabled = true;
+        btnApply.textContent = '처리 중…';
+        let ok = true;
+        try {
+          if (onConfirmHook) ok = (await onConfirmHook(final)) !== false;
+        } catch (_e) {
+          toast('보정 실패');
+          ok = false;
+        }
+        if (!ok && !destroyed) {
+          btnApply.disabled = false;
+          btnApply.textContent = '적용';
+          btnCancel.disabled = false;
+        }
       }
       function cancelEditor() {
         if (destroyed) return;
@@ -1589,6 +1815,7 @@
     // ---------- 편집기 열기/닫기 ----------
 
     function closeEditor() {
+      if (edPage) edPage.applySeq = (edPage.applySeq || 0) + 1;
       editorToken++;
       if (ed) {
         try { ed.destroy(); } catch (_e) { /* ignore */ }
@@ -1625,17 +1852,15 @@
       blobToImage(p.originalBlob).then((img) => {
         if (token !== editorToken) return;
         ed = createEditor(p, img, token);
-        ed.onConfirm((corners) => {
-          edPage = null;
-          edIsNew = false;
-          applyCorners(p, corners);
+        ed.onConfirm(async (corners) => {
+          const ok = await applyCorners(p, corners);
+          if (ok && token === editorToken) closeEditor();
         });
         ed.onCancel(() => {
           const target = edPage;
-          edPage = null;
-          edIsNew = false;
+          const wasNew = edIsNew;
           closeEditor();
-          if (isNew && target) {
+          if (wasNew && target) {
             discardPage(target);
             toast('다시 촬영해 주세요');
           }
@@ -1667,41 +1892,59 @@
       } catch (_v) { /* ignore */ }
       let source = null;
       let extractedOut = null;
+      beginOp();
       try {
         source = await grabSourceCanvas();
         const originalBlob = await canvasToBlob(source, 'image/jpeg', JPEG_ORIG);
-        let correctedBlob = originalBlob;
         let corners = null;
         let usedWarp = false;
-        const extracted = await extractCorrected(source, null);
-        if (extracted && extracted.output) {
-          extractedOut = extracted.output;
-          correctedBlob = await canvasToBlob(extractedOut, 'image/jpeg', JPEG_CORR);
+        let croppedBlob = originalBlob;
+        let enhancedBlob = originalBlob;
+        const extracted = await autoDetectAndExtract(source);
+        if (extracted && extracted.canvas) {
+          extractedOut = extracted.canvas;
           corners = extracted.corners || null;
           usedWarp = true;
+          const blobs = await blobsFromCrop(extractedOut, 'doc');
+          croppedBlob = blobs.croppedBlob;
+          enhancedBlob = blobs.enhancedBlob;
+        } else {
+          const limited = fitMaxSide(source);
+          if (limited !== source) {
+            source = null;
+            extractedOut = limited;
+          }
+          const blobs = await blobsFromCrop(limited, 'doc');
+          croppedBlob = originalBlob;
+          enhancedBlob = blobs.enhancedBlob;
         }
-        const displayBlob = usedWarp ? correctedBlob : originalBlob;
-        const thumbUrl = await makeThumbUrl(displayBlob);
         const page = {
           id: String(++pageSeq),
           originalBlob,
-          correctedBlob,
-          thumbUrl,
+          croppedBlob,
+          enhancedBlob,
+          filterMode: 'doc',
+          showOriginal: false,
+          filterSeq: 0,
+          thumbUrl: '',
           corners,
-          usingCorrected: usedWarp,
           selected: true
         };
+        page.thumbUrl = await makeThumbUrl(displayBlobOf(page));
         pages.push(page);
         hidePdfBar();
         renderChrome();
         if (editAfterCapture) {
           openEditor(page, true);
-        } else if (!usedWarp) {
-          toast('자동 인식 실패 — 원본 저장됨 · 썸네일에서 영역 수정 가능');
+        } else if (usedWarp) {
+          toast(pages.length + '쪽 자동 스캔 완료');
+        } else {
+          toast('영역 미검출 · 미리보기에서 수정 가능');
         }
       } catch (_e) {
         toast('촬영 실패');
       } finally {
+        endOp();
         if (extractedOut) releaseCanvas(extractedOut);
         if (source) releaseCanvas(source);
         capturing = false;
@@ -1799,17 +2042,33 @@
     }
 
     function displayBlobOf(p) {
-      return p.usingCorrected ? p.correctedBlob : p.originalBlob;
+      if (!p) return null;
+      if (p.showOriginal) return p.originalBlob;
+      return p.enhancedBlob || p.croppedBlob || p.originalBlob;
+    }
+
+    function updateFilterBtn() {
+      const p = currentPage();
+      if (!p) {
+        btnFilter.disabled = true;
+        btnFilter.textContent = FILTER_LABELS.doc;
+        return;
+      }
+      btnFilter.disabled = false;
+      btnFilter.textContent = FILTER_LABELS[p.filterMode] || FILTER_LABELS.doc;
     }
 
     function updateToggle() {
       const p = currentPage();
       if (!p) {
         btnToggle.disabled = true;
+        updateFilterBtn();
         return;
       }
-      btnToggle.disabled = (p.correctedBlob === p.originalBlob);
-      btnToggle.textContent = p.usingCorrected ? '원본 보기' : '보정 보기';
+      const same = (p.enhancedBlob === p.originalBlob) && (p.croppedBlob === p.originalBlob);
+      btnToggle.disabled = same;
+      btnToggle.textContent = p.showOriginal ? '보정 보기' : '원본 보기';
+      updateFilterBtn();
     }
 
     function setPreview(p) {
@@ -1920,10 +2179,49 @@
     async function toggleOrigCorr() {
       const p = currentPage();
       if (!p || btnToggle.disabled) return;
-      p.usingCorrected = !p.usingCorrected;
+      p.showOriginal = !p.showOriginal;
       hidePdfBar();
       setPreview(p);
       await refreshThumb(p);
+    }
+
+    async function reapplyFilter(p) {
+      if (!p) return;
+      const seq = (p.filterSeq = (p.filterSeq || 0) + 1);
+      beginOp();
+      let src = null;
+      try {
+        const srcBlob = p.croppedBlob || p.originalBlob;
+        const bmp = await rasterizeBlob(srcBlob);
+        src = drawSource(bmp);
+        if (seq !== p.filterSeq || !pages.includes(p)) return;
+        if (p.filterMode === 'color') {
+          p.enhancedBlob = p.croppedBlob || p.originalBlob;
+        } else {
+          const blobs = await blobsFromCrop(src, p.filterMode || 'doc');
+          if (seq !== p.filterSeq || !pages.includes(p)) return;
+          p.enhancedBlob = blobs.enhancedBlob;
+        }
+        p.showOriginal = false;
+        hidePdfBar();
+        if (p.id === selectedId && modal.classList.contains('show')) setPreview(p);
+        await refreshThumb(p);
+        updateFilterBtn();
+      } catch (_e) {
+        if (seq === p.filterSeq) toast('필터 적용 실패');
+      } finally {
+        if (src) releaseCanvas(src);
+        endOp();
+      }
+    }
+
+    async function cycleFilter() {
+      const p = currentPage();
+      if (!p) return;
+      const i = FILTER_MODES.indexOf(p.filterMode);
+      p.filterMode = FILTER_MODES[(i < 0 ? 0 : i + 1) % FILTER_MODES.length];
+      updateFilterBtn();
+      await reapplyFilter(p);
     }
 
     async function deletePage() {
@@ -1949,46 +2247,41 @@
     }
 
     async function applyCorners(p, corners) {
-      closeEditor();
-      if (!p || !corners) return;
+      if (!p || !corners) return false;
       const seq = (p.applySeq = (p.applySeq || 0) + 1);
+      beginOp();
       let src = null;
       let out = null;
       try {
         const img = await blobToImage(p.originalBlob);
         src = drawSource(img);
-        let ok = false;
-        if (scanner) {
-          try {
-            const res = await scanner.extract(src, corners, { output: 'canvas' });
-            if (res && res.output && res.output.width) {
-              out = res.output;
-              ok = true;
-            }
-          } catch (_e) { /* homography fallback */ }
-        }
-        if (!ok) {
-          const fb = extractHomography(src, corners);
-          if (fb) out = fb;
-        }
+        out = await extractWithCorners(src, corners);
         if (seq !== p.applySeq || !pages.includes(p)) {
           if (out) { releaseCanvas(out); out = null; }
-          return;
+          return false;
         }
         if (out) {
-          p.correctedBlob = await canvasToBlob(out, 'image/jpeg', JPEG_CORR);
-          if (seq !== p.applySeq || !pages.includes(p)) return;
+          const mode = p.filterMode || 'doc';
+          const blobs = await blobsFromCrop(out, mode);
+          if (seq !== p.applySeq || !pages.includes(p)) return false;
+          p.croppedBlob = blobs.croppedBlob;
+          p.enhancedBlob = blobs.enhancedBlob;
           p.corners = corners;
-          p.usingCorrected = true;
+          p.showOriginal = false;
           hidePdfBar();
           if (p.id === selectedId && modal.classList.contains('show')) setPreview(p);
           await refreshThumb(p);
+          return true;
         }
+        toast('보정 실패');
+        return false;
       } catch (_e) {
         if (seq === p.applySeq) toast('보정 실패');
+        return false;
       } finally {
         if (out) releaseCanvas(out);
         if (src) releaseCanvas(src);
+        endOp();
       }
     }
 
@@ -1998,7 +2291,6 @@
         lastPdfUrl = null;
       }
     }
-
     function hidePdfBar() {
       pdfGen += 1;
       pdfBar.classList.remove('show');
@@ -2018,8 +2310,18 @@
       a.remove();
     }
 
+    function isPdfHeader(bytes) {
+      return !!(bytes && bytes.length >= 5 &&
+        bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 &&
+        bytes[3] === 0x46 && bytes[4] === 0x2D);
+    }
+
     async function buildPdf(list) {
       if (buildingPdf) return;
+      if (pendingOps > 0) {
+        toast('문서 보정 완료 후 다시 눌러주세요');
+        return;
+      }
       const targets = Array.isArray(list) ? list.filter((p) => p && p.selected) : selectedPages();
       if (!targets.length) {
         toast('변환할 이미지를 선택하세요');
@@ -2037,14 +2339,19 @@
       try {
         const PDFDocument = window.PDFLib.PDFDocument;
         const pdfDoc = await PDFDocument.create();
+        pdfDoc.setTitle('docscan');
+        pdfDoc.setCreator('docscan');
         for (let i = 0; i < blobs.length; i++) {
-          const bytes = await blobs[i].arrayBuffer();
-          const jpg = await pdfDoc.embedJpg(bytes);
+          const raw = await blobs[i].arrayBuffer();
+          const jpg = await pdfDoc.embedJpg(raw);
           const landscape = jpg.width > jpg.height;
           const pw = landscape ? A4_H : A4_W;
           const ph = landscape ? A4_W : A4_H;
           const page = pdfDoc.addPage([pw, ph]);
-          const scale = Math.min(pw / jpg.width, ph / jpg.height);
+          page.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: window.PDFLib.rgb(1, 1, 1) });
+          const maxW = pw - PDF_MARGIN * 2;
+          const maxH = ph - PDF_MARGIN * 2;
+          const scale = Math.min(maxW / jpg.width, maxH / jpg.height);
           const w = jpg.width * scale;
           const h = jpg.height * scale;
           page.drawImage(jpg, {
@@ -2056,10 +2363,13 @@
         }
         const bytes = await pdfDoc.save();
         if (gen !== pdfGen || tornDown) return;
+        if (!isPdfHeader(bytes)) throw new Error('pdf header');
         lastPdfBlob = new Blob([bytes], { type: 'application/pdf' });
         lastPdfName = stampName();
         triggerDownload(lastPdfBlob, lastPdfName);
-        pdfBarTitle.textContent = 'PDF · ' + blobs.length + '쪽';
+        const nPages = pdfDoc.getPageCount();
+        const kb = Math.max(1, Math.round(lastPdfBlob.size / 1024));
+        pdfBarTitle.textContent = 'PDF 완성 · ' + nPages + '쪽 · ' + kb + ' KB';
         shareBtn.style.display = 'none';
         if (typeof navigator.canShare === 'function') {
           const file = new File([lastPdfBlob], lastPdfName, { type: 'application/pdf' });
@@ -2075,6 +2385,14 @@
         buildingPdf = false;
         renderChrome();
       }
+    }
+
+    function openPdf() {
+      if (!lastPdfUrl && lastPdfBlob) {
+        lastPdfUrl = URL.createObjectURL(lastPdfBlob);
+      }
+      if (!lastPdfUrl) return;
+      window.open(lastPdfUrl, '_blank', 'noopener');
     }
 
     async function sharePdf() {
@@ -2117,6 +2435,7 @@
     shutter.addEventListener('click', () => { capturePage(); });
     thumbBtn.addEventListener('click', () => { openModal(); });
     pdfBtn.addEventListener('click', () => { openModal(); });
+    openPdfBtn.addEventListener('click', () => { openPdf(); });
     reDownload.addEventListener('click', () => {
       if (lastPdfBlob) triggerDownload(lastPdfBlob, lastPdfName);
     });
@@ -2169,14 +2488,12 @@
     }, { passive: true });
     previewWrap.addEventListener('touchcancel', () => { swipeIgnore = true; swipeLock = false; }, { passive: true });
     btnCorners.addEventListener('click', () => { openEditor(currentPage(), false); });
+    btnFilter.addEventListener('click', () => { cycleFilter(); });
     btnToggle.addEventListener('click', () => { toggleOrigCorr(); });
     btnDelete.addEventListener('click', () => { deletePage(); });
     editorClose.addEventListener('click', () => {
-      // 닫기 = 취소와 동일하게 처리 (신규 촬영 편집이면 임시 페이지 폐기)
       const wasNew = edIsNew;
       const target = edPage;
-      edPage = null;
-      edIsNew = false;
       closeEditor();
       if (wasNew && target) {
         discardPage(target);
@@ -2202,8 +2519,6 @@
         view.srcObject = null;
         if (edIsNew && edPage) {
           const target = edPage;
-          edPage = null;
-          edIsNew = false;
           closeEditor();
           discardPage(target);
         } else {
@@ -2225,11 +2540,27 @@
       try {
         const mod = await import(SCANIC_URL);
         ScannerCtor = mod.Scanner;
-        scanner = new ScannerCtor({ detector: 'classical', minDetectionConfidence: 0.45 });
-        await scanner.initialize();
-        if (!tornDown && hasLiveStream() && !detectPaused) scheduleDetect();
+        try {
+          mlScanner = new ScannerCtor({
+            detector: 'ml',
+            ml: { assetBaseUrl: ML_ASSET }
+          });
+          await mlScanner.initialize();
+        } catch (_ml) {
+          mlScanner = null;
+        }
+        try {
+          classicalScanner = new ScannerCtor({ detector: 'classical' });
+          await classicalScanner.initialize();
+        } catch (_cl) {
+          classicalScanner = null;
+        }
+        if (!tornDown && hasLiveStream() && !detectPaused && (mlScanner || classicalScanner)) {
+          scheduleDetect();
+        }
       } catch (_e) {
-        scanner = null;
+        mlScanner = null;
+        classicalScanner = null;
       }
       await camPromise;
     }

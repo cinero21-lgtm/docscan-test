@@ -32,20 +32,28 @@
     #flash.on { animation: flash .16s ease-out; }
     @keyframes flash { 0% { opacity: .82; } 100% { opacity: 0; } }
 
-    #autoBtn, #editBtn {
+    .topBtns {
       position: absolute;
-      top: calc(10px + env(safe-area-inset-top, 0px));
+      top: calc(8px + env(safe-area-inset-top, 0px));
+      right: calc(8px + env(safe-area-inset-right, 0px));
       z-index: 12;
       display: none;
-      min-width: 52px; height: 36px; padding: 0 12px;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      max-width: calc(100% - 16px);
+      min-width: 0;
+    }
+    #autoBtn, #autoPdfBtn, #editBtn {
+      flex: 0 0 auto;
+      min-width: 0; height: 28px; padding: 0 7px;
       border: 1px solid rgba(255,255,255,.28);
       border-radius: 999px;
       background: rgba(0,0,0,.38);
-      color: #ececec; font-size: 13px; font-weight: 600; letter-spacing: .02em;
+      color: #ececec; font-size: 11px; font-weight: 650; letter-spacing: 0;
+      white-space: nowrap;
     }
-    #autoBtn { right: calc(76px + env(safe-area-inset-right, 0px)); }
-    #editBtn { right: calc(12px + env(safe-area-inset-right, 0px)); }
-    #autoBtn.on, #editBtn.on {
+    #autoBtn.on, #autoPdfBtn.on, #editBtn.on {
       background: rgba(52,211,153,.22);
       border-color: rgba(52,211,153,.7);
       color: #d1fae5;
@@ -288,8 +296,11 @@
     <video id="view" playsinline webkit-playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
     <div id="flash"></div>
-    <button id="autoBtn" type="button" aria-pressed="false">자동</button>
-    <button id="editBtn" type="button" aria-pressed="false">편집</button>
+    <div class="topBtns" id="topBtns">
+      <button id="autoBtn" type="button" aria-pressed="false">자동</button>
+      <button id="autoPdfBtn" class="on" type="button" aria-pressed="true">즉시PDF</button>
+      <button id="editBtn" type="button" aria-pressed="false">편집</button>
+    </div>
     <div id="bar">
       <button id="thumbBtn" class="empty" type="button" aria-label="페이지">
         <span class="thumb-frame"></span>
@@ -383,7 +394,9 @@
     const view = document.getElementById('view');
     const overlay = document.getElementById('overlay');
     const flashEl = document.getElementById('flash');
+    const topBtns = document.getElementById('topBtns');
     const autoBtn = document.getElementById('autoBtn');
+    const autoPdfBtn = document.getElementById('autoPdfBtn');
     const editBtn = document.getElementById('editBtn');
     const bar = document.getElementById('bar');
     const thumbBtn = document.getElementById('thumbBtn');
@@ -440,6 +453,8 @@
     let pdfGen = 0;
     let pendingOps = 0;
     let autoOn = false;
+    let autoPdf = true;
+    let autoPdfQueued = false;
     let editAfterCapture = false;
     let stableFrames = 0;
     let lastAutoAt = 0;
@@ -564,8 +579,7 @@
     }
 
     function liveUi(on) {
-      autoBtn.style.display = on ? 'block' : 'none';
-      editBtn.style.display = on ? 'block' : 'none';
+      topBtns.style.display = on ? 'flex' : 'none';
       bar.style.display = on ? 'flex' : 'none';
       gate.classList.toggle('hidden', on);
     }
@@ -822,10 +836,50 @@
     }
 
     function beginOp() { pendingOps += 1; }
-    function endOp() { pendingOps = Math.max(0, pendingOps - 1); }
+    function endOp() {
+      pendingOps = Math.max(0, pendingOps - 1);
+      if (pendingOps === 0 && autoPdfQueued && autoPdf && !buildingPdf && !tornDown) {
+        autoPdfQueued = false;
+        const sel = selectedPages();
+        if (sel.length) buildPdf(sel, { auto: true });
+      }
+    }
 
     function cornersOk(corners, w, h) {
       return !!(corners && quadValid(corners, w, h));
+    }
+
+    function isValidCorners(corners, w, h) {
+      return cornersOk(corners, w, h);
+    }
+
+    function quadArea(c) {
+      if (!c) return 0;
+      const pts = [];
+      for (let i = 0; i < CORNER_KEYS.length; i++) {
+        const p = c[CORNER_KEYS[i]];
+        if (!p) return 0;
+        pts.push(p);
+      }
+      let a = 0;
+      for (let i = 0; i < 4; i++) {
+        const p = pts[i];
+        const q = pts[(i + 1) % 4];
+        a += p.x * q.y - q.x * p.y;
+      }
+      return Math.abs(a) * 0.5;
+    }
+
+    function maxCornerShift(a, b) {
+      if (!a || !b) return Infinity;
+      let m = 0;
+      for (let i = 0; i < CORNER_KEYS.length; i++) {
+        const k = CORNER_KEYS[i];
+        if (!a[k] || !b[k]) return Infinity;
+        const d = Math.hypot(a[k].x - b[k].x, a[k].y - b[k].y);
+        if (d > m) m = d;
+      }
+      return m;
     }
 
     function fitMaxSide(canvas) {
@@ -1014,10 +1068,376 @@
       return null;
     }
 
+    function lineFrom2(p0, p1) {
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-6) return null;
+      const a = -dy / len;
+      const b = dx / len;
+      return { a: a, b: b, c: -(a * p0.x + b * p0.y) };
+    }
+
+    function intersectLines(L1, L2) {
+      if (!L1 || !L2) return null;
+      const det = L1.a * L2.b - L2.a * L1.b;
+      if (Math.abs(det) < 1e-6) return null;
+      return {
+        x: (L1.b * L2.c - L2.b * L1.c) / det,
+        y: (L2.a * L1.c - L1.a * L2.c) / det
+      };
+    }
+
+    function irlsFitLine(pts, iters) {
+      if (!pts || pts.length < 2) return null;
+      let w = [];
+      for (let i = 0; i < pts.length; i++) w[i] = 1;
+      let line = null;
+      const nIter = iters || 2;
+      for (let it = 0; it < nIter; it++) {
+        let sw = 0, sx = 0, sy = 0;
+        for (let i = 0; i < pts.length; i++) {
+          sw += w[i];
+          sx += w[i] * pts[i].x;
+          sy += w[i] * pts[i].y;
+        }
+        if (sw < 1e-9) return line;
+        const mx = sx / sw;
+        const my = sy / sw;
+        let sxx = 0, sxy = 0, syy = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const dx = pts[i].x - mx;
+          const dy = pts[i].y - my;
+          sxx += w[i] * dx * dx;
+          sxy += w[i] * dx * dy;
+          syy += w[i] * dy * dy;
+        }
+        const trace = sxx + syy;
+        const disc = Math.max(0, (trace * trace) * 0.25 - (sxx * syy - sxy * sxy));
+        const lmin = trace * 0.5 - Math.sqrt(disc);
+        let a;
+        let b;
+        if (Math.abs(sxy) > 1e-12) {
+          a = sxy;
+          b = lmin - sxx;
+        } else if (sxx <= syy) {
+          a = 1; b = 0;
+        } else {
+          a = 0; b = 1;
+        }
+        const nrm = Math.hypot(a, b) || 1;
+        a /= nrm; b /= nrm;
+        const c = -(a * mx + b * my);
+        line = { a: a, b: b, c: c };
+        for (let i = 0; i < pts.length; i++) {
+          const r = a * pts[i].x + b * pts[i].y + c;
+          w[i] = 1 / Math.max(0.5, Math.abs(r));
+        }
+      }
+      return line;
+    }
+
+    function robustFitLine(pts, fallback) {
+      if (!pts || pts.length < 8) return fallback;
+      let best = [];
+      const n = pts.length;
+      for (let t = 0; t < 40; t++) {
+        const i = (Math.random() * n) | 0;
+        let j = (Math.random() * n) | 0;
+        if (j === i) j = (j + 1) % n;
+        const cand = lineFrom2(pts[i], pts[j]);
+        if (!cand) continue;
+        const inn = [];
+        for (let k = 0; k < n; k++) {
+          if (Math.abs(cand.a * pts[k].x + cand.b * pts[k].y + cand.c) <= 2.5) inn.push(pts[k]);
+        }
+        if (inn.length > best.length) best = inn;
+      }
+      if (best.length < 7 && fallback) {
+        const ds = [];
+        for (let i = 0; i < n; i++) ds.push(fallback.a * pts[i].x + fallback.b * pts[i].y + fallback.c);
+        ds.sort((x, y) => x - y);
+        const med = ds[(ds.length - 1) >> 1];
+        const shifted = { a: fallback.a, b: fallback.b, c: fallback.c - med };
+        const inn2 = [];
+        for (let i = 0; i < n; i++) {
+          if (Math.abs(shifted.a * pts[i].x + shifted.b * pts[i].y + shifted.c) <= 2.5) inn2.push(pts[i]);
+        }
+        if (inn2.length > best.length) best = inn2;
+      }
+      if (best.length < 7) return fallback;
+      const fitted = irlsFitLine(best, 2);
+      return fitted || fallback;
+    }
+
+    function refineCornersHighRes(srcCanvas, rawCorners) {
+      if (!srcCanvas || !rawCorners) return rawCorners;
+      const W = srcCanvas.width;
+      const H = srcCanvas.height;
+      if (!W || !H || !isValidCorners(rawCorners, W, H)) return rawCorners;
+      const scale = Math.min(1, 1200 / Math.max(W, H));
+      const tw = Math.max(1, Math.round(W * scale));
+      const th = Math.max(1, Math.round(H * scale));
+      const sx = tw / W;
+      const sy = th / H;
+      const tmp = document.createElement('canvas');
+      tmp.width = tw;
+      tmp.height = th;
+      try {
+        const ctx = tmp.getContext('2d', { willReadFrequently: true }) || tmp.getContext('2d');
+        if (!ctx) return rawCorners;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(srcCanvas, 0, 0, tw, th);
+        const img = ctx.getImageData(0, 0, tw, th);
+        const data = img.data;
+        const sc = (p) => ({ x: p.x * sx, y: p.y * sy });
+        const TL = sc(rawCorners.topLeft);
+        const TR = sc(rawCorners.topRight);
+        const BR = sc(rawCorners.bottomRight);
+        const BL = sc(rawCorners.bottomLeft);
+        const C = { x: (TL.x + TR.x + BR.x + BL.x) * 0.25, y: (TL.y + TR.y + BR.y + BL.y) * 0.25 };
+        const edges = [[TL, TR], [TR, BR], [BR, BL], [BL, TL]];
+        function sample(x, y) {
+          const xi = Math.round(x);
+          const yi = Math.round(y);
+          if (xi < 0 || yi < 0 || xi >= tw || yi >= th) return null;
+          const i = (yi * tw + xi) * 4;
+          return [data[i], data[i + 1], data[i + 2]];
+        }
+        const lines = [];
+        for (let e = 0; e < 4; e++) {
+          const P0 = edges[e][0];
+          const P1 = edges[e][1];
+          const orig = lineFrom2(P0, P1);
+          if (!orig) { lines.push(orig); continue; }
+          const edx = P1.x - P0.x;
+          const edy = P1.y - P0.y;
+          const edgeLen = Math.hypot(edx, edy) || 1;
+          let nx = -edy / edgeLen;
+          let ny = edx / edgeLen;
+          const mx = (P0.x + P1.x) * 0.5;
+          const my = (P0.y + P1.y) * 0.5;
+          if (nx * (C.x - mx) + ny * (C.y - my) < 0) { nx = -nx; ny = -ny; }
+          const searchR = Math.min(48, Math.max(10, Math.round(edgeLen * 0.045)));
+          const hits = [];
+          for (let si = 0; si < 24; si++) {
+            const t = 0.12 + 0.76 * (si / 23);
+            const px = P0.x + t * edx;
+            const py = P0.y + t * edy;
+            let bestD = 0;
+            let bestS = -1;
+            const scores = [];
+            for (let d = -searchR; d <= searchR; d++) {
+              const o1 = sample(px + (d - 2) * nx, py + (d - 2) * ny);
+              const o2 = sample(px + (d - 3) * nx, py + (d - 3) * ny);
+              const i1 = sample(px + (d + 2) * nx, py + (d + 2) * ny);
+              const i2 = sample(px + (d + 3) * nx, py + (d + 3) * ny);
+              if (!o1 && !o2) { scores[d + searchR] = 0; continue; }
+              if (!i1 && !i2) { scores[d + searchR] = 0; continue; }
+              const outR = ((o1 ? o1[0] : o2[0]) + (o2 ? o2[0] : o1[0])) * 0.5;
+              const outG = ((o1 ? o1[1] : o2[1]) + (o2 ? o2[1] : o1[1])) * 0.5;
+              const outB = ((o1 ? o1[2] : o2[2]) + (o2 ? o2[2] : o1[2])) * 0.5;
+              const inR = ((i1 ? i1[0] : i2[0]) + (i2 ? i2[0] : i1[0])) * 0.5;
+              const inG = ((i1 ? i1[1] : i2[1]) + (i2 ? i2[1] : i1[1])) * 0.5;
+              const inB = ((i1 ? i1[2] : i2[2]) + (i2 ? i2[2] : i1[2])) * 0.5;
+              const rgbDist = Math.hypot(inR - outR, inG - outG, inB - outB);
+              const inLum = 0.299 * inR + 0.587 * inG + 0.114 * inB;
+              const outLum = 0.299 * outR + 0.587 * outG + 0.114 * outB;
+              const scv = rgbDist + (inLum - outLum);
+              scores[d + searchR] = scv;
+              if (inLum >= outLum - 12 || rgbDist >= 18) {
+                if (scv > bestS) { bestS = scv; bestD = d; }
+              }
+            }
+            if (bestS < 18) continue;
+            const i0 = bestD + searchR;
+            const sm1 = i0 > 0 ? scores[i0 - 1] : bestS;
+            const sp1 = i0 < scores.length - 1 ? scores[i0 + 1] : bestS;
+            const den = sm1 - 2 * bestS + sp1;
+            let sub = 0;
+            if (Math.abs(den) > 1e-6) {
+              sub = 0.5 * (sm1 - sp1) / den;
+              if (sub > 0.5) sub = 0.5;
+              if (sub < -0.5) sub = -0.5;
+            }
+            const dStar = bestD + sub;
+            hits.push({ x: px + dStar * nx, y: py + dStar * ny });
+          }
+          lines.push(robustFitLine(hits, orig));
+        }
+        if (lines.length !== 4 || !lines[0] || !lines[1] || !lines[2] || !lines[3]) return rawCorners;
+        const ptsW = [
+          intersectLines(lines[3], lines[0]),
+          intersectLines(lines[0], lines[1]),
+          intersectLines(lines[1], lines[2]),
+          intersectLines(lines[2], lines[3])
+        ];
+        if (!ptsW[0] || !ptsW[1] || !ptsW[2] || !ptsW[3]) return rawCorners;
+        const refined = {
+          topLeft: { x: ptsW[0].x / sx, y: ptsW[0].y / sy },
+          topRight: { x: ptsW[1].x / sx, y: ptsW[1].y / sy },
+          bottomRight: { x: ptsW[2].x / sx, y: ptsW[2].y / sy },
+          bottomLeft: { x: ptsW[3].x / sx, y: ptsW[3].y / sy }
+        };
+        const padX = 0.02 * W;
+        const padY = 0.02 * H;
+        const diag = Math.hypot(W, H);
+        const maxMove = diag * 0.055;
+        for (let i = 0; i < CORNER_KEYS.length; i++) {
+          const k = CORNER_KEYS[i];
+          const p = refined[k];
+          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return rawCorners;
+          if (p.x < -padX || p.x > W + padX || p.y < -padY || p.y > H + padY) return rawCorners;
+          p.x = Math.max(0, Math.min(W, p.x));
+          p.y = Math.max(0, Math.min(H, p.y));
+          const d = Math.hypot(p.x - rawCorners[k].x, p.y - rawCorners[k].y);
+          if (d > maxMove) return rawCorners;
+        }
+        if (!isValidCorners(refined, W, H)) return rawCorners;
+        const a0 = quadArea(rawCorners);
+        const a1 = quadArea(refined);
+        if (!(a0 > 0) || a1 < a0 * 0.80 || a1 > a0 * 1.15) return rawCorners;
+        return refined;
+      } catch (_e) {
+        return rawCorners;
+      } finally {
+        releaseCanvas(tmp);
+      }
+    }
+
+    function trimResidualBorder(warpedCanvas) {
+      if (!warpedCanvas) return warpedCanvas;
+      const W = warpedCanvas.width;
+      const H = warpedCanvas.height;
+      if (!W || !H) return warpedCanvas;
+      let ctx = null;
+      try {
+        ctx = warpedCanvas.getContext('2d', { willReadFrequently: true }) || warpedCanvas.getContext('2d');
+      } catch (_e) {
+        ctx = warpedCanvas.getContext('2d');
+      }
+      if (!ctx) return warpedCanvas;
+      let img;
+      try { img = ctx.getImageData(0, 0, W, H); } catch (_g) { return warpedCanvas; }
+      const data = img.data;
+      const x0 = Math.max(0, Math.floor(W * 0.10));
+      const x1 = Math.min(W, Math.ceil(W * 0.90));
+      const y0 = Math.max(0, Math.floor(H * 0.10));
+      const y1 = Math.min(H, Math.ceil(H * 0.90));
+      const innerW = Math.max(1, x1 - x0);
+      const innerH = Math.max(1, y1 - y0);
+      const stride = Math.max(1, Math.floor(Math.sqrt((innerW * innerH) / 1000)));
+      const lums = [];
+      const samples = [];
+      for (let y = y0; y < y1; y += stride) {
+        for (let x = x0; x < x1; x += stride) {
+          const i = (y * W + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const L = 0.299 * r + 0.587 * g + 0.114 * b;
+          samples.push([r, g, b, L]);
+          lums.push(L);
+        }
+      }
+      if (samples.length < 8) return warpedCanvas;
+      const sorted = lums.slice().sort((a, b) => a - b);
+      const p75 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.75))];
+      let pr = 0, pg = 0, pb = 0, pl = 0, pn = 0;
+      const bright = [];
+      for (let i = 0; i < samples.length; i++) {
+        if (samples[i][3] >= p75) {
+          bright.push(samples[i]);
+          pr += samples[i][0]; pg += samples[i][1]; pb += samples[i][2]; pl += samples[i][3]; pn += 1;
+        }
+      }
+      if (pn < 1) return warpedCanvas;
+      bright.sort((a, b) => a[3] - b[3]);
+      const mid = bright[bright.length >> 1];
+      const paperR = (pr / pn + mid[0]) * 0.5;
+      const paperG = (pg / pn + mid[1]) * 0.5;
+      const paperB = (pb / pn + mid[2]) * 0.5;
+      const paperLum = (pl / pn + mid[3]) * 0.5;
+
+      function lineRatio(isRow, idx) {
+        const a0 = isRow ? Math.round(W * 0.10) : Math.round(H * 0.10);
+        const a1 = isRow ? Math.round(W * 0.90) : Math.round(H * 0.90);
+        const span = Math.max(1, a1 - a0);
+        const step = Math.max(1, Math.round(span / 120));
+        let bad = 0, n = 0;
+        for (let a = a0; a < a1; a += step) {
+          const x = isRow ? a : idx;
+          const y = isRow ? idx : a;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const i = (y * W + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const L = 0.299 * r + 0.587 * g + 0.114 * b;
+          const cd = Math.abs(r - paperR) + Math.abs(g - paperG) + Math.abs(b - paperB);
+          n += 1;
+          if (cd > 75 || (paperLum - L) > 30) bad += 1;
+        }
+        return n ? bad / n : 0;
+      }
+
+      function scanSide(isRow, fromStart, sideLen) {
+        const maxT = Math.min(Math.round(sideLen * 0.03), 48);
+        let trim = 0;
+        let goodRun = 0;
+        for (let t = 0; t < maxT; t++) {
+          const idx = fromStart ? t : (sideLen - 1 - t);
+          if (lineRatio(isRow, idx) >= 0.55) {
+            trim = t + 1;
+            goodRun = 0;
+          } else {
+            goodRun += 1;
+            if (goodRun >= 2) break;
+          }
+        }
+        return trim;
+      }
+
+      const trimT = scanSide(true, true, H);
+      const trimB = scanSide(true, false, H);
+      const trimL = scanSide(false, true, W);
+      const trimR = scanSide(false, false, W);
+      const sum = trimT + trimB + trimL + trimR;
+      if (sum < 1) return warpedCanvas;
+      const nw = W - trimL - trimR;
+      const nh = H - trimT - trimB;
+      if (nw < 8 || nh < 8) return warpedCanvas;
+      if (nw * nh < W * H * 0.92) return warpedCanvas;
+      const out = document.createElement('canvas');
+      out.width = nw;
+      out.height = nh;
+      const octx = out.getContext('2d');
+      if (!octx) {
+        releaseCanvas(out);
+        return warpedCanvas;
+      }
+      octx.drawImage(warpedCanvas, trimL, trimT, nw, nh, 0, 0, nw, nh);
+      releaseCanvas(warpedCanvas);
+      return out;
+    }
+
     async function autoDetectAndExtract(sourceCanvas) {
       let got = await tryExtractScan(mlScanner, sourceCanvas, 0.35);
       if (!got) got = await tryExtractScan(classicalScanner, sourceCanvas, 0.40);
-      return got;
+      if (!got || !got.corners) return got;
+      const rawCorners = got.corners;
+      const refined = refineCornersHighRes(sourceCanvas, rawCorners);
+      const shift = maxCornerShift(rawCorners, refined);
+      let canvas = got.canvas;
+      let outCorners = rawCorners;
+      if (shift <= 1.5 && canvas) {
+        outCorners = refined;
+      } else {
+        const re = await extractWithCorners(sourceCanvas, refined);
+        if (re) {
+          if (canvas && canvas !== re) releaseCanvas(canvas);
+          canvas = re;
+          outCorners = refined;
+        }
+      }
+      if (canvas) canvas = trimResidualBorder(canvas);
+      return { canvas: canvas, corners: outCorners };
     }
 
     async function extractWithCorners(sourceCanvas, corners) {
@@ -1932,6 +2352,7 @@
       } catch (_v) { /* ignore */ }
       let source = null;
       let extractedOut = null;
+      let wantAutoPdf = false;
       beginOp();
       try {
         source = await grabSourceCanvas();
@@ -1976,6 +2397,9 @@
         renderChrome();
         if (editAfterCapture) {
           openEditor(page, true);
+        } else if (autoPdf) {
+          wantAutoPdf = true;
+          toast(pages.length + (usedWarp ? '쪽 정밀 크롭 완료 · PDF 변환 중…' : '쪽 영역 미검출 · PDF 변환 중…'));
         } else if (usedWarp) {
           toast(pages.length + '쪽 자동 스캔 완료');
         } else {
@@ -1991,6 +2415,9 @@
         detectPaused = modal.classList.contains('show') || editorLayer.classList.contains('show');
         shutter.disabled = false;
         if (!detectPaused) scheduleDetect();
+      }
+      if (wantAutoPdf && autoPdf) {
+        buildPdf(selectedPages(), { auto: true });
       }
     }
 
@@ -2356,15 +2783,23 @@
         bytes[3] === 0x46 && bytes[4] === 0x2D);
     }
 
-    async function buildPdf(list) {
-      if (buildingPdf) return;
+    async function buildPdf(list, opts) {
+      const isAuto = !!(opts && opts.auto);
+      if (buildingPdf) {
+        if (isAuto) autoPdfQueued = true;
+        return;
+      }
       if (pendingOps > 0) {
+        if (isAuto) {
+          autoPdfQueued = true;
+          return;
+        }
         toast('문서 보정 완료 후 다시 눌러주세요');
         return;
       }
       const targets = Array.isArray(list) ? list.filter((p) => p && p.selected) : selectedPages();
       if (!targets.length) {
-        toast('변환할 이미지를 선택하세요');
+        if (!isAuto) toast('변환할 이미지를 선택하세요');
         return;
       }
       if (!window.PDFLib) {
@@ -2424,6 +2859,13 @@
       } finally {
         buildingPdf = false;
         renderChrome();
+        if (autoPdfQueued && autoPdf && pendingOps === 0 && !tornDown) {
+          autoPdfQueued = false;
+          const sel = selectedPages();
+          if (sel.length) buildPdf(sel, { auto: true });
+        } else if (autoPdfQueued && (!autoPdf || tornDown)) {
+          autoPdfQueued = false;
+        }
       }
     }
 
@@ -2465,6 +2907,11 @@
       stableFrames = 0;
       autoBtn.classList.toggle('on', autoOn);
       autoBtn.setAttribute('aria-pressed', autoOn ? 'true' : 'false');
+    });
+    autoPdfBtn.addEventListener('click', () => {
+      autoPdf = !autoPdf;
+      autoPdfBtn.classList.toggle('on', autoPdf);
+      autoPdfBtn.setAttribute('aria-pressed', autoPdf ? 'true' : 'false');
     });
     editBtn.addEventListener('click', () => {
       editAfterCapture = !editAfterCapture;
@@ -2574,6 +3021,13 @@
       startInFlight = false;
       startCamera();
     });
+
+    window.__docscanTest = {
+      refineCornersHighRes,
+      trimResidualBorder,
+      enhanceDocumentCanvas,
+      autoDetectAndExtract
+    };
 
     async function boot() {
       // 카메라 우선: ML 초기화(WASM)가 메인 스레드/버튼 클릭과 경합하지 않게 순차 실행

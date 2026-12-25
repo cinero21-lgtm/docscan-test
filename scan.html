@@ -1412,6 +1412,8 @@
             const paperLike = inDist <= 68 && (outDist > inDist + 14 || inLum > outLum + 14);
             const brightBg = inDist <= 55 && outDist >= inDist + 20 && grad >= 22;
             if (!paperLike && !brightBg) { scores[d + searchR] = 0; continue; }
+            const fo = sample(px + (d - 12) * nx, py + (d - 12) * ny);
+            if (fo && Math.hypot(fo[0] - paper.pR, fo[1] - paper.pG, fo[2] - paper.pB) < 42) { scores[d + searchR] = 0; continue; }
             const scv = grad + 0.65 * (outDist - inDist) - 0.35 * inDist;
             scores[d + searchR] = scv;
             if (scv >= 22 && scv > bestS) { bestS = scv; bestD = d; }
@@ -1613,7 +1615,7 @@
       const nw = W - trimL - trimR;
       const nh = H - trimT - trimB;
       if (nw < 8 || nh < 8) return warpedCanvas;
-      if (nw * nh < W * H * 0.86) return warpedCanvas;
+      if (nw < W * 0.86 || nh < H * 0.86) return warpedCanvas;
       const out = document.createElement('canvas');
       out.width = nw;
       out.height = nh;

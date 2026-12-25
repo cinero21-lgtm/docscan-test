@@ -96,11 +96,12 @@
     #shutter:active > i { transform: scale(.9); background: #e4e4e4; }
     #shutter[disabled] { opacity: .45; }
     #pdfBtn {
-      min-width: 48px; height: 48px; padding: 0 8px;
+      min-width: 48px; max-width: 72px; height: 48px; padding: 0 4px;
       border: 0; border-radius: 12px;
       background: rgba(255,255,255,.1); color: rgba(255,255,255,.35);
-      font-size: 11px; font-weight: 700; letter-spacing: .04em;
+      font-size: 10px; font-weight: 700; letter-spacing: 0;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      overflow: hidden;
     }
     #pdfBtn.active { background: #f3f3f3; color: #111; }
     #pdfBtn[disabled] { opacity: .45; }
@@ -207,6 +208,40 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #btnSelToggle.off { background: rgba(255,255,255,.14); color: #cfcfcf; }
+    #modeBar {
+      display: none; align-items: center; gap: 6px;
+      padding: 0 10px 6px; min-width: 0; width: 100%;
+      overflow: hidden;
+    }
+    #modal.show #modeBar { display: flex; }
+    #modeBar.emph #modeSplitBtn, #modeBar.emph #modeMergeBtn {
+      box-shadow: inset 0 0 0 1px rgba(52,211,153,.35);
+    }
+    #modeSplitBtn, #modeMergeBtn {
+      flex: 1 1 0; min-width: 0; height: 32px; padding: 0 4px;
+      border: 1px solid rgba(255,255,255,.22); border-radius: 10px;
+      background: rgba(255,255,255,.08); color: #d8d8d8;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    #modeSplitBtn.on, #modeMergeBtn.on {
+      background: rgba(52,211,153,.22);
+      border-color: rgba(52,211,153,.7);
+      color: #d1fae5;
+    }
+    #modalExportBar {
+      display: none; align-items: center; gap: 6px;
+      margin: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
+      min-width: 0; width: calc(100% - 20px); max-width: 100%;
+      overflow: hidden; flex: 0 0 auto;
+    }
+    #modal.show #modalExportBar { display: flex; }
+    #modalExportBar button {
+      flex: 1 1 0; min-width: 0; height: 40px; padding: 0 4px; border: 0; border-radius: 12px;
+      background: #f3f3f3; color: #111; font-size: 12px; font-weight: 750;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #modalExportBar button[disabled] { background: rgba(255,255,255,.12); color: rgba(255,255,255,.45); }
     #selBar {
       display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
       padding: 0 10px 4px; min-width: 0; width: 100%;
@@ -247,14 +282,7 @@
       z-index: 2;
     }
     .chkBtn.on { background: #34d399; border-color: #34d399; }
-    #modalPdfBtn {
-      flex: 0 0 auto; margin: 0 14px calc(14px + env(safe-area-inset-bottom, 0px));
-      height: 46px; border: 0; border-radius: 14px;
-      background: #f3f3f3; color: #111; font-size: 14px; font-weight: 750;
-      display: none;
-    }
-    #modal.show #modalPdfBtn { display: block; }
-    #modalPdfBtn[disabled] { background: rgba(255,255,255,.12); color: rgba(255,255,255,.45); }
+    #modalPdfBtn { display: none !important; }
     #editorHost {
       flex: 1; min-height: 0; position: relative;
       touch-action: none; background: #060606;
@@ -308,7 +336,7 @@
       </button>
       <button id="shutter" type="button" aria-label="촬영"><i></i></button>
       <button id="pdfBtn" type="button" disabled>
-        <span>PDF</span>
+        <span>문서함</span>
         <span id="pdfCount">0</span>
       </button>
     </div>
@@ -327,7 +355,7 @@
     </div>
     <div id="modal">
       <div id="modalHead">
-        <span id="modalTitle">미리보기</span>
+        <span id="modalTitle">문서함</span>
         <button id="modalClose" type="button" aria-label="닫기">×</button>
       </div>
       <div id="previewWrap">
@@ -336,7 +364,7 @@
         <button id="navNext" class="navBtn" type="button" aria-label="다음">›</button>
       </div>
       <div id="selRow">
-        <button id="btnSelToggle" type="button">✓ PDF 포함</button>
+        <button id="btnSelToggle" type="button">✓ 선택됨</button>
       </div>
       <div id="actions">
         <button id="btnCorners" type="button">영역 수정</button>
@@ -349,7 +377,15 @@
         <span id="selInfo"><b id="selCount">선택 0장</b><span> · </span><span id="selPos">제외됨</span></span>
       </div>
       <div id="strip"></div>
-      <button id="modalPdfBtn" type="button" disabled>변환할 이미지 선택</button>
+      <div id="modeBar">
+        <button id="modeSplitBtn" class="on" type="button">개별 PDF 분리</button>
+        <button id="modeMergeBtn" type="button">1개 PDF 합치기</button>
+      </div>
+      <div id="modalExportBar">
+        <button id="modalOpenBtn" type="button" disabled>열기</button>
+        <button id="modalSaveBtn" type="button" disabled>저장 (0)</button>
+        <button id="modalShareBtn" type="button" disabled>공유 (0)</button>
+      </div>
     </div>
     <div id="editorLayer">
       <div id="editorHead">
@@ -429,7 +465,12 @@
     const selCount = document.getElementById('selCount');
     const selPos = document.getElementById('selPos');
     const strip = document.getElementById('strip');
-    const modalPdfBtn = document.getElementById('modalPdfBtn');
+    const modeBar = document.getElementById('modeBar');
+    const modeSplitBtn = document.getElementById('modeSplitBtn');
+    const modeMergeBtn = document.getElementById('modeMergeBtn');
+    const modalOpenBtn = document.getElementById('modalOpenBtn');
+    const modalSaveBtn = document.getElementById('modalSaveBtn');
+    const modalShareBtn = document.getElementById('modalShareBtn');
     let swipeX0 = 0;
     let swipeY0 = 0;
     let swipeLock = false;
@@ -454,17 +495,25 @@
     let pendingOps = 0;
     let autoOn = false;
     let autoPdf = true;
-    let autoPdfQueued = false;
+    let autoPdfQueue = [];
     let editAfterCapture = false;
+    let exportMerge = false;
     let stableFrames = 0;
     let lastAutoAt = 0;
+    let lastHintCorners = null;
+    let lastHintVW = 0;
+    let lastHintVH = 0;
     let pages = [];
     let pageSeq = 0;
+    let docSeq = 0;
     let selectedId = null;
     let previewUrl = null;
     let lastPdfBlob = null;
     let lastPdfName = '';
     let lastPdfUrl = null;
+    let lastMergedKey = '';
+    let lastMergedBytes = null;
+    let lastMergedName = '';
     let toastTimer = 0;
     let editorToken = 0;
     let tornDown = false;
@@ -781,6 +830,21 @@
           if (res && res.corners) {
             const ok = !!(res.isValid && (res.confidence || 0) >= 0.45);
             drawQuad(res.corners, ok);
+            if (ok) {
+              const snap = {};
+              let validSnap = true;
+              for (let i = 0; i < CORNER_KEYS.length; i++) {
+                const k = CORNER_KEYS[i];
+                const p = res.corners[k];
+                if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) { validSnap = false; break; }
+                snap[k] = { x: p.x, y: p.y };
+              }
+              if (validSnap) {
+                lastHintCorners = snap;
+                lastHintVW = view.videoWidth;
+                lastHintVH = view.videoHeight;
+              }
+            }
           } else {
             clearOverlay();
           }
@@ -838,10 +902,37 @@
     function beginOp() { pendingOps += 1; }
     function endOp() {
       pendingOps = Math.max(0, pendingOps - 1);
-      if (pendingOps === 0 && autoPdfQueued && autoPdf && !buildingPdf && !tornDown) {
-        autoPdfQueued = false;
-        const sel = selectedPages();
-        if (sel.length) buildPdf(sel, { auto: true });
+      if (pendingOps === 0 && autoPdfQueue.length && autoPdf && !buildingPdf && !tornDown) {
+        drainAutoPdfQueue();
+      }
+    }
+
+    function mapHintCorners(sourceCanvas) {
+      if (!lastHintCorners || !lastHintVW || !lastHintVH || !sourceCanvas) return null;
+      const sx = sourceCanvas.width / lastHintVW;
+      const sy = sourceCanvas.height / lastHintVH;
+      if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx <= 0 || sy <= 0) return null;
+      const out = {};
+      for (let i = 0; i < CORNER_KEYS.length; i++) {
+        const k = CORNER_KEYS[i];
+        const p = lastHintCorners[k];
+        if (!p) return null;
+        out[k] = { x: p.x * sx, y: p.y * sy };
+      }
+      return isValidCorners(out, sourceCanvas.width, sourceCanvas.height) ? out : null;
+    }
+
+    function invalidatePdf(p) {
+      if (p) p.pdfBytes = null;
+    }
+
+    function drainAutoPdfQueue() {
+      while (autoPdfQueue.length) {
+        const p = autoPdfQueue.shift();
+        if (p && pages.includes(p)) {
+          exportSingleDoc(p, { auto: true });
+          return;
+        }
       }
     }
 
@@ -1137,11 +1228,20 @@
       return line;
     }
 
-    function robustFitLine(pts, fallback) {
+    function medianNum(vals) {
+      if (!vals || !vals.length) return 0;
+      const s = vals.slice().sort((x, y) => x - y);
+      const n = s.length;
+      const m = (n - 1) >> 1;
+      return (n & 1) ? s[m] : (s[m] + s[m + 1]) * 0.5;
+    }
+
+    function robustFitLine(pts, fallback, inlierTol) {
       if (!pts || pts.length < 8) return fallback;
+      const tol = (inlierTol == null) ? 2.5 : inlierTol;
       let best = [];
       const n = pts.length;
-      for (let t = 0; t < 40; t++) {
+      for (let t = 0; t < 50; t++) {
         const i = (Math.random() * n) | 0;
         let j = (Math.random() * n) | 0;
         if (j === i) j = (j + 1) % n;
@@ -1149,7 +1249,7 @@
         if (!cand) continue;
         const inn = [];
         for (let k = 0; k < n; k++) {
-          if (Math.abs(cand.a * pts[k].x + cand.b * pts[k].y + cand.c) <= 2.5) inn.push(pts[k]);
+          if (Math.abs(cand.a * pts[k].x + cand.b * pts[k].y + cand.c) <= tol) inn.push(pts[k]);
         }
         if (inn.length > best.length) best = inn;
       }
@@ -1161,13 +1261,57 @@
         const shifted = { a: fallback.a, b: fallback.b, c: fallback.c - med };
         const inn2 = [];
         for (let i = 0; i < n; i++) {
-          if (Math.abs(shifted.a * pts[i].x + shifted.b * pts[i].y + shifted.c) <= 2.5) inn2.push(pts[i]);
+          if (Math.abs(shifted.a * pts[i].x + shifted.b * pts[i].y + shifted.c) <= tol) inn2.push(pts[i]);
         }
         if (inn2.length > best.length) best = inn2;
       }
       if (best.length < 7) return fallback;
       const fitted = irlsFitLine(best, 2);
       return fitted || fallback;
+    }
+
+    function estimatePaperColor(data, tw, th, quad) {
+      if (!data || !quad) return null;
+      const TL = quad.topLeft, TR = quad.topRight, BR = quad.bottomRight, BL = quad.bottomLeft;
+      if (!TL || !TR || !BR || !BL) return null;
+      const samples = [];
+      for (let i = 0; i < 18; i++) {
+        const u = 0.22 + 0.56 * (i / 17);
+        for (let j = 0; j < 18; j++) {
+          const v = 0.22 + 0.56 * (j / 17);
+          const x = (1 - u) * (1 - v) * TL.x + u * (1 - v) * TR.x + u * v * BR.x + (1 - u) * v * BL.x;
+          const y = (1 - u) * (1 - v) * TL.y + u * (1 - v) * TR.y + u * v * BR.y + (1 - u) * v * BL.y;
+          if (x < 0 || y < 0 || x > tw - 1 || y > th - 1) continue;
+          const x0 = Math.floor(x);
+          const y0 = Math.floor(y);
+          const x1 = Math.min(tw - 1, x0 + 1);
+          const y1 = Math.min(th - 1, y0 + 1);
+          const fx = x - x0;
+          const fy = y - y0;
+          const i00 = (y0 * tw + x0) * 4;
+          const i10 = (y0 * tw + x1) * 4;
+          const i01 = (y1 * tw + x0) * 4;
+          const i11 = (y1 * tw + x1) * 4;
+          const r = data[i00] * (1 - fx) * (1 - fy) + data[i10] * fx * (1 - fy) + data[i01] * (1 - fx) * fy + data[i11] * fx * fy;
+          const g = data[i00 + 1] * (1 - fx) * (1 - fy) + data[i10 + 1] * fx * (1 - fy) + data[i01 + 1] * (1 - fx) * fy + data[i11 + 1] * fx * fy;
+          const b = data[i00 + 2] * (1 - fx) * (1 - fy) + data[i10 + 2] * fx * (1 - fy) + data[i01 + 2] * (1 - fx) * fy + data[i11 + 2] * fx * fy;
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          samples.push({ r: r, g: g, b: b, lum: lum, sat: sat });
+        }
+      }
+      if (samples.length < 24) return null;
+      samples.sort((a, b) => a.lum - b.lum);
+      const lo = Math.floor(samples.length * 0.55);
+      const hi = Math.max(lo + 1, Math.floor(samples.length * 0.92));
+      const band = samples.slice(lo, hi);
+      if (band.length < 8) return null;
+      const pR = medianNum(band.map((s) => s.r));
+      const pG = medianNum(band.map((s) => s.g));
+      const pB = medianNum(band.map((s) => s.b));
+      const pLum = medianNum(band.map((s) => s.lum));
+      const pSat = medianNum(band.map((s) => s.sat));
+      return { pR: pR, pG: pG, pB: pB, pLum: pLum, pSat: pSat };
     }
 
     function refineCornersHighRes(srcCanvas, rawCorners) {
@@ -1191,12 +1335,6 @@
         const img = ctx.getImageData(0, 0, tw, th);
         const data = img.data;
         const sc = (p) => ({ x: p.x * sx, y: p.y * sy });
-        const TL = sc(rawCorners.topLeft);
-        const TR = sc(rawCorners.topRight);
-        const BR = sc(rawCorners.bottomRight);
-        const BL = sc(rawCorners.bottomLeft);
-        const C = { x: (TL.x + TR.x + BR.x + BL.x) * 0.25, y: (TL.y + TR.y + BR.y + BL.y) * 0.25 };
-        const edges = [[TL, TR], [TR, BR], [BR, BL], [BL, TL]];
         function sample(x, y) {
           const xi = Math.round(x);
           const yi = Math.round(y);
@@ -1204,100 +1342,169 @@
           const i = (yi * tw + xi) * 4;
           return [data[i], data[i + 1], data[i + 2]];
         }
-        const lines = [];
-        for (let e = 0; e < 4; e++) {
-          const P0 = edges[e][0];
-          const P1 = edges[e][1];
-          const orig = lineFrom2(P0, P1);
-          if (!orig) { lines.push(orig); continue; }
-          const edx = P1.x - P0.x;
-          const edy = P1.y - P0.y;
-          const edgeLen = Math.hypot(edx, edy) || 1;
-          let nx = -edy / edgeLen;
-          let ny = edx / edgeLen;
-          const mx = (P0.x + P1.x) * 0.5;
-          const my = (P0.y + P1.y) * 0.5;
-          if (nx * (C.x - mx) + ny * (C.y - my) < 0) { nx = -nx; ny = -ny; }
-          const searchR = Math.min(48, Math.max(10, Math.round(edgeLen * 0.045)));
-          const hits = [];
-          for (let si = 0; si < 24; si++) {
-            const t = 0.12 + 0.76 * (si / 23);
-            const px = P0.x + t * edx;
-            const py = P0.y + t * edy;
-            let bestD = 0;
-            let bestS = -1;
-            const scores = [];
-            for (let d = -searchR; d <= searchR; d++) {
-              const o1 = sample(px + (d - 2) * nx, py + (d - 2) * ny);
-              const o2 = sample(px + (d - 3) * nx, py + (d - 3) * ny);
-              const i1 = sample(px + (d + 2) * nx, py + (d + 2) * ny);
-              const i2 = sample(px + (d + 3) * nx, py + (d + 3) * ny);
-              if (!o1 && !o2) { scores[d + searchR] = 0; continue; }
-              if (!i1 && !i2) { scores[d + searchR] = 0; continue; }
-              const outR = ((o1 ? o1[0] : o2[0]) + (o2 ? o2[0] : o1[0])) * 0.5;
-              const outG = ((o1 ? o1[1] : o2[1]) + (o2 ? o2[1] : o1[1])) * 0.5;
-              const outB = ((o1 ? o1[2] : o2[2]) + (o2 ? o2[2] : o1[2])) * 0.5;
-              const inR = ((i1 ? i1[0] : i2[0]) + (i2 ? i2[0] : i1[0])) * 0.5;
-              const inG = ((i1 ? i1[1] : i2[1]) + (i2 ? i2[1] : i1[1])) * 0.5;
-              const inB = ((i1 ? i1[2] : i2[2]) + (i2 ? i2[2] : i1[2])) * 0.5;
-              const rgbDist = Math.hypot(inR - outR, inG - outG, inB - outB);
-              const inLum = 0.299 * inR + 0.587 * inG + 0.114 * inB;
-              const outLum = 0.299 * outR + 0.587 * outG + 0.114 * outB;
-              const scv = rgbDist + (inLum - outLum);
-              scores[d + searchR] = scv;
-              if (inLum >= outLum - 12 || rgbDist >= 18) {
-                if (scv > bestS) { bestS = scv; bestD = d; }
-              }
-            }
-            if (bestS < 18) continue;
-            const i0 = bestD + searchR;
-            const sm1 = i0 > 0 ? scores[i0 - 1] : bestS;
-            const sp1 = i0 < scores.length - 1 ? scores[i0 + 1] : bestS;
-            const den = sm1 - 2 * bestS + sp1;
-            let sub = 0;
-            if (Math.abs(den) > 1e-6) {
-              sub = 0.5 * (sm1 - sp1) / den;
-              if (sub > 0.5) sub = 0.5;
-              if (sub < -0.5) sub = -0.5;
-            }
-            const dStar = bestD + sub;
-            hits.push({ x: px + dStar * nx, y: py + dStar * ny });
+        function avg3(a, b, c) {
+          let r = 0, g = 0, bl = 0, n = 0;
+          const arr = [a, b, c];
+          for (let i = 0; i < 3; i++) {
+            if (!arr[i]) continue;
+            r += arr[i][0]; g += arr[i][1]; bl += arr[i][2]; n += 1;
           }
-          lines.push(robustFitLine(hits, orig));
+          if (!n) return null;
+          return [r / n, g / n, bl / n];
         }
-        if (lines.length !== 4 || !lines[0] || !lines[1] || !lines[2] || !lines[3]) return rawCorners;
-        const ptsW = [
-          intersectLines(lines[3], lines[0]),
-          intersectLines(lines[0], lines[1]),
-          intersectLines(lines[1], lines[2]),
-          intersectLines(lines[2], lines[3])
-        ];
-        if (!ptsW[0] || !ptsW[1] || !ptsW[2] || !ptsW[3]) return rawCorners;
-        const refined = {
-          topLeft: { x: ptsW[0].x / sx, y: ptsW[0].y / sy },
-          topRight: { x: ptsW[1].x / sx, y: ptsW[1].y / sy },
-          bottomRight: { x: ptsW[2].x / sx, y: ptsW[2].y / sy },
-          bottomLeft: { x: ptsW[3].x / sx, y: ptsW[3].y / sy }
+        function toSrc(q) {
+          return {
+            topLeft: { x: q.topLeft.x / sx, y: q.topLeft.y / sy },
+            topRight: { x: q.topRight.x / sx, y: q.topRight.y / sy },
+            bottomRight: { x: q.bottomRight.x / sx, y: q.bottomRight.y / sy },
+            bottomLeft: { x: q.bottomLeft.x / sx, y: q.bottomLeft.y / sy }
+          };
+        }
+        function guardQuad(candSrc, baseSrc) {
+          if (!candSrc || !baseSrc) return null;
+          const padX = 0.02 * W;
+          const padY = 0.02 * H;
+          const diag = Math.hypot(W, H);
+          const maxMove = diag * 0.10;
+          for (let i = 0; i < CORNER_KEYS.length; i++) {
+            const k = CORNER_KEYS[i];
+            const p = candSrc[k];
+            if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+            if (p.x < -padX || p.x > W + padX || p.y < -padY || p.y > H + padY) return null;
+            p.x = Math.max(0, Math.min(W, p.x));
+            p.y = Math.max(0, Math.min(H, p.y));
+            const dBase = Math.hypot(p.x - baseSrc[k].x, p.y - baseSrc[k].y);
+            const dRaw = Math.hypot(p.x - rawCorners[k].x, p.y - rawCorners[k].y);
+            if (dBase > maxMove || dRaw > maxMove) return null;
+          }
+          if (!isValidCorners(candSrc, W, H)) return null;
+          const a1 = quadArea(candSrc);
+          const aBase = quadArea(baseSrc);
+          const aRaw = quadArea(rawCorners);
+          if (!(aBase > 0) || a1 < aBase * 0.70 || a1 > aBase * 1.18) return null;
+          if (!(aRaw > 0) || a1 < aRaw * 0.70 || a1 > aRaw * 1.18) return null;
+          return candSrc;
+        }
+        function scoreBoundary(px, py, nx, ny, searchR, paper) {
+          let bestD = 0;
+          let bestS = -1;
+          const scores = [];
+          for (let d = -searchR; d <= searchR; d++) {
+            const outRGB = avg3(
+              sample(px + (d - 2) * nx, py + (d - 2) * ny),
+              sample(px + (d - 4) * nx, py + (d - 4) * ny),
+              sample(px + (d - 6) * nx, py + (d - 6) * ny)
+            );
+            const inRGB = avg3(
+              sample(px + (d + 2) * nx, py + (d + 2) * ny),
+              sample(px + (d + 4) * nx, py + (d + 4) * ny),
+              sample(px + (d + 6) * nx, py + (d + 6) * ny)
+            );
+            if (!outRGB || !inRGB) { scores[d + searchR] = 0; continue; }
+            const inR = inRGB[0], inG = inRGB[1], inB = inRGB[2];
+            const outR = outRGB[0], outG = outRGB[1], outB = outRGB[2];
+            const inDist = Math.hypot(inR - paper.pR, inG - paper.pG, inB - paper.pB);
+            const outDist = Math.hypot(outR - paper.pR, outG - paper.pG, outB - paper.pB);
+            const grad = Math.hypot(inR - outR, inG - outG, inB - outB);
+            const inLum = 0.299 * inR + 0.587 * inG + 0.114 * inB;
+            const outLum = 0.299 * outR + 0.587 * outG + 0.114 * outB;
+            if (inDist > 68) { scores[d + searchR] = 0; continue; }
+            const paperLike = inDist <= 68 && (outDist > inDist + 14 || inLum > outLum + 14);
+            const brightBg = inDist <= 55 && outDist >= inDist + 20 && grad >= 22;
+            if (!paperLike && !brightBg) { scores[d + searchR] = 0; continue; }
+            const scv = grad + 0.65 * (outDist - inDist) - 0.35 * inDist;
+            scores[d + searchR] = scv;
+            if (scv >= 22 && scv > bestS) { bestS = scv; bestD = d; }
+          }
+          if (bestS < 22) return null;
+          const i0 = bestD + searchR;
+          const sm1 = i0 > 0 ? scores[i0 - 1] : bestS;
+          const sp1 = i0 < scores.length - 1 ? scores[i0 + 1] : bestS;
+          const den = sm1 - 2 * bestS + sp1;
+          let sub = 0;
+          if (Math.abs(den) > 1e-6) {
+            sub = 0.5 * (sm1 - sp1) / den;
+            if (sub > 0.5) sub = 0.5;
+            if (sub < -0.5) sub = -0.5;
+          }
+          const dStar = bestD + sub;
+          return { x: px + dStar * nx, y: py + dStar * ny };
+        }
+        function runPass(quad, searchFrac, maxR, samples, paper, inlierTol) {
+          const TL = quad.topLeft, TR = quad.topRight, BR = quad.bottomRight, BL = quad.bottomLeft;
+          const C = { x: (TL.x + TR.x + BR.x + BL.x) * 0.25, y: (TL.y + TR.y + BR.y + BL.y) * 0.25 };
+          const edges = [[TL, TR], [TR, BR], [BR, BL], [BL, TL]];
+          const lines = [];
+          for (let e = 0; e < 4; e++) {
+            const P0 = edges[e][0];
+            const P1 = edges[e][1];
+            const orig = lineFrom2(P0, P1);
+            if (!orig) { lines.push(orig); continue; }
+            const edx = P1.x - P0.x;
+            const edy = P1.y - P0.y;
+            const edgeLen = Math.hypot(edx, edy) || 1;
+            let nx = -edy / edgeLen;
+            let ny = edx / edgeLen;
+            const mx = (P0.x + P1.x) * 0.5;
+            const my = (P0.y + P1.y) * 0.5;
+            if (nx * (C.x - mx) + ny * (C.y - my) < 0) { nx = -nx; ny = -ny; }
+            const searchR = Math.min(maxR, Math.max(6, Math.round(edgeLen * searchFrac)));
+            const hits = [];
+            const nS = samples;
+            for (let si = 0; si < nS; si++) {
+              const t = 0.08 + 0.84 * (si / Math.max(1, nS - 1));
+              const px = P0.x + t * edx;
+              const py = P0.y + t * edy;
+              const hit = scoreBoundary(px, py, nx, ny, searchR, paper);
+              if (hit) hits.push(hit);
+            }
+            if (hits.length >= 9) lines.push(robustFitLine(hits, orig, inlierTol));
+            else lines.push(orig);
+          }
+          if (lines.length !== 4 || !lines[0] || !lines[1] || !lines[2] || !lines[3]) return null;
+          const ptsW = [
+            intersectLines(lines[3], lines[0]),
+            intersectLines(lines[0], lines[1]),
+            intersectLines(lines[1], lines[2]),
+            intersectLines(lines[2], lines[3])
+          ];
+          if (!ptsW[0] || !ptsW[1] || !ptsW[2] || !ptsW[3]) return null;
+          return {
+            topLeft: ptsW[0],
+            topRight: ptsW[1],
+            bottomRight: ptsW[2],
+            bottomLeft: ptsW[3]
+          };
+        }
+        let work = {
+          topLeft: sc(rawCorners.topLeft),
+          topRight: sc(rawCorners.topRight),
+          bottomRight: sc(rawCorners.bottomRight),
+          bottomLeft: sc(rawCorners.bottomLeft)
         };
-        const padX = 0.02 * W;
-        const padY = 0.02 * H;
-        const diag = Math.hypot(W, H);
-        const maxMove = diag * 0.055;
-        for (let i = 0; i < CORNER_KEYS.length; i++) {
-          const k = CORNER_KEYS[i];
-          const p = refined[k];
-          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return rawCorners;
-          if (p.x < -padX || p.x > W + padX || p.y < -padY || p.y > H + padY) return rawCorners;
-          p.x = Math.max(0, Math.min(W, p.x));
-          p.y = Math.max(0, Math.min(H, p.y));
-          const d = Math.hypot(p.x - rawCorners[k].x, p.y - rawCorners[k].y);
-          if (d > maxMove) return rawCorners;
+        const paper = estimatePaperColor(data, tw, th, work);
+        if (!paper) return rawCorners;
+        const pass1 = runPass(work, 0.09, 96, 36, paper, 3.0);
+        let after1 = rawCorners;
+        if (pass1) {
+          const g1 = guardQuad(toSrc(pass1), rawCorners);
+          if (g1) {
+            after1 = g1;
+            work = {
+              topLeft: sc(g1.topLeft),
+              topRight: sc(g1.topRight),
+              bottomRight: sc(g1.bottomRight),
+              bottomLeft: sc(g1.bottomLeft)
+            };
+          }
         }
-        if (!isValidCorners(refined, W, H)) return rawCorners;
-        const a0 = quadArea(rawCorners);
-        const a1 = quadArea(refined);
-        if (!(a0 > 0) || a1 < a0 * 0.80 || a1 > a0 * 1.15) return rawCorners;
-        return refined;
+        const paper2 = estimatePaperColor(data, tw, th, work) || paper;
+        const pass2 = runPass(work, 0.025, 28, 36, paper2, 1.8);
+        if (pass2) {
+          const g2 = guardQuad(toSrc(pass2), after1);
+          if (g2) return g2;
+        }
+        return after1;
       } catch (_e) {
         return rawCorners;
       } finally {
@@ -1320,46 +1527,38 @@
       let img;
       try { img = ctx.getImageData(0, 0, W, H); } catch (_g) { return warpedCanvas; }
       const data = img.data;
-      const x0 = Math.max(0, Math.floor(W * 0.10));
-      const x1 = Math.min(W, Math.ceil(W * 0.90));
-      const y0 = Math.max(0, Math.floor(H * 0.10));
-      const y1 = Math.min(H, Math.ceil(H * 0.90));
+      const x0 = Math.max(0, Math.floor(W * 0.15));
+      const x1 = Math.min(W, Math.ceil(W * 0.85));
+      const y0 = Math.max(0, Math.floor(H * 0.15));
+      const y1 = Math.min(H, Math.ceil(H * 0.85));
       const innerW = Math.max(1, x1 - x0);
       const innerH = Math.max(1, y1 - y0);
-      const stride = Math.max(1, Math.floor(Math.sqrt((innerW * innerH) / 1000)));
-      const lums = [];
+      const stride = Math.max(1, Math.floor(Math.sqrt((innerW * innerH) / 1200)));
       const samples = [];
       for (let y = y0; y < y1; y += stride) {
         for (let x = x0; x < x1; x += stride) {
           const i = (y * W + x) * 4;
           const r = data[i], g = data[i + 1], b = data[i + 2];
           const L = 0.299 * r + 0.587 * g + 0.114 * b;
-          samples.push([r, g, b, L]);
-          lums.push(L);
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          samples.push({ r: r, g: g, b: b, lum: L, sat: sat });
         }
       }
       if (samples.length < 8) return warpedCanvas;
-      const sorted = lums.slice().sort((a, b) => a - b);
-      const p75 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.75))];
-      let pr = 0, pg = 0, pb = 0, pl = 0, pn = 0;
-      const bright = [];
-      for (let i = 0; i < samples.length; i++) {
-        if (samples[i][3] >= p75) {
-          bright.push(samples[i]);
-          pr += samples[i][0]; pg += samples[i][1]; pb += samples[i][2]; pl += samples[i][3]; pn += 1;
-        }
-      }
-      if (pn < 1) return warpedCanvas;
-      bright.sort((a, b) => a[3] - b[3]);
-      const mid = bright[bright.length >> 1];
-      const paperR = (pr / pn + mid[0]) * 0.5;
-      const paperG = (pg / pn + mid[1]) * 0.5;
-      const paperB = (pb / pn + mid[2]) * 0.5;
-      const paperLum = (pl / pn + mid[3]) * 0.5;
+      samples.sort((a, b) => a.lum - b.lum);
+      const lo = Math.floor(samples.length * 0.55);
+      const hi = Math.max(lo + 1, Math.floor(samples.length * 0.92));
+      const band = samples.slice(lo, hi);
+      if (band.length < 4) return warpedCanvas;
+      const paperR = medianNum(band.map((s) => s.r));
+      const paperG = medianNum(band.map((s) => s.g));
+      const paperB = medianNum(band.map((s) => s.b));
+      const paperLum = medianNum(band.map((s) => s.lum));
+      const paperSat = medianNum(band.map((s) => s.sat));
 
       function lineRatio(isRow, idx) {
-        const a0 = isRow ? Math.round(W * 0.10) : Math.round(H * 0.10);
-        const a1 = isRow ? Math.round(W * 0.90) : Math.round(H * 0.90);
+        const a0 = isRow ? Math.round(W * 0.08) : Math.round(H * 0.08);
+        const a1 = isRow ? Math.round(W * 0.92) : Math.round(H * 0.92);
         const span = Math.max(1, a1 - a0);
         const step = Math.max(1, Math.round(span / 120));
         let bad = 0, n = 0;
@@ -1370,26 +1569,37 @@
           const i = (y * W + x) * 4;
           const r = data[i], g = data[i + 1], b = data[i + 2];
           const L = 0.299 * r + 0.587 * g + 0.114 * b;
-          const cd = Math.abs(r - paperR) + Math.abs(g - paperG) + Math.abs(b - paperB);
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          const rgbDiff = Math.abs(r - paperR) + Math.abs(g - paperG) + Math.abs(b - paperB);
           n += 1;
-          if (cd > 75 || (paperLum - L) > 30) bad += 1;
+          if (rgbDiff > 44 || (paperLum - L) > 20 || Math.abs(sat - paperSat) > 16) bad += 1;
         }
         return n ? bad / n : 0;
       }
 
       function scanSide(isRow, fromStart, sideLen) {
-        const maxT = Math.min(Math.round(sideLen * 0.03), 48);
+        const maxT = Math.min(Math.round(sideLen * 0.07), 120);
         let trim = 0;
         let goodRun = 0;
         for (let t = 0; t < maxT; t++) {
           const idx = fromStart ? t : (sideLen - 1 - t);
-          if (lineRatio(isRow, idx) >= 0.55) {
+          if (lineRatio(isRow, idx) >= 0.45) {
             trim = t + 1;
             goodRun = 0;
           } else {
             goodRun += 1;
-            if (goodRun >= 2) break;
+            if (goodRun >= 3) break;
           }
+        }
+        if (trim >= 1) {
+          let extra = 0;
+          for (let k = 0; k < 2; k++) {
+            const idx = fromStart ? (trim + k) : (sideLen - 1 - trim - k);
+            if (idx < 0 || idx >= sideLen) break;
+            if (lineRatio(isRow, idx) >= 0.25) extra = k + 1;
+            else break;
+          }
+          trim += extra;
         }
         return trim;
       }
@@ -1403,7 +1613,7 @@
       const nw = W - trimL - trimR;
       const nh = H - trimT - trimB;
       if (nw < 8 || nh < 8) return warpedCanvas;
-      if (nw * nh < W * H * 0.92) return warpedCanvas;
+      if (nw * nh < W * H * 0.86) return warpedCanvas;
       const out = document.createElement('canvas');
       out.width = nw;
       out.height = nh;
@@ -1417,10 +1627,18 @@
       return out;
     }
 
-    async function autoDetectAndExtract(sourceCanvas) {
+    async function autoDetectAndExtract(sourceCanvas, hintCorners) {
       let got = await tryExtractScan(mlScanner, sourceCanvas, 0.35);
       if (!got) got = await tryExtractScan(classicalScanner, sourceCanvas, 0.40);
-      if (!got || !got.corners) return got;
+      if (!got || !got.corners) {
+        const hint = hintCorners && isValidCorners(hintCorners, sourceCanvas.width, sourceCanvas.height)
+          ? hintCorners : null;
+        if (!hint) return got;
+        const refinedHint = refineCornersHighRes(sourceCanvas, hint);
+        const canvasHint = await extractWithCorners(sourceCanvas, refinedHint);
+        if (!canvasHint) return got;
+        return { canvas: trimResidualBorder(canvasHint), corners: refinedHint };
+      }
       const rawCorners = got.corners;
       const refined = refineCornersHighRes(sourceCanvas, rawCorners);
       const shift = maxCornerShift(rawCorners, refined);
@@ -2353,6 +2571,7 @@
       let source = null;
       let extractedOut = null;
       let wantAutoPdf = false;
+      let capturedPage = null;
       beginOp();
       try {
         source = await grabSourceCanvas();
@@ -2361,7 +2580,7 @@
         let usedWarp = false;
         let croppedBlob = originalBlob;
         let enhancedBlob = originalBlob;
-        const extracted = await autoDetectAndExtract(source);
+        const extracted = await autoDetectAndExtract(source, mapHintCorners(source));
         if (extracted && extracted.canvas) {
           extractedOut = extracted.canvas;
           corners = extracted.corners || null;
@@ -2381,6 +2600,7 @@
         }
         const page = {
           id: String(++pageSeq),
+          docNo: ++docSeq,
           originalBlob,
           croppedBlob,
           enhancedBlob,
@@ -2389,19 +2609,23 @@
           filterSeq: 0,
           thumbUrl: '',
           corners,
-          selected: true
+          selected: true,
+          pdfBytes: null,
+          pdfName: ''
         };
+        page.pdfName = 'docscan-문서' + pad(page.docNo) + '.pdf';
         page.thumbUrl = await makeThumbUrl(displayBlobOf(page));
         pages.push(page);
+        capturedPage = page;
         hidePdfBar();
         renderChrome();
         if (editAfterCapture) {
           openEditor(page, true);
         } else if (autoPdf) {
           wantAutoPdf = true;
-          toast(pages.length + (usedWarp ? '쪽 정밀 크롭 완료 · PDF 변환 중…' : '쪽 영역 미검출 · PDF 변환 중…'));
+          toast('문서 #' + page.docNo + (usedWarp ? ' 정밀 크롭 완료 · PDF 변환 중…' : ' 영역 미검출 · PDF 변환 중…'));
         } else if (usedWarp) {
-          toast(pages.length + '쪽 자동 스캔 완료');
+          toast('문서 #' + page.docNo + ' 자동 스캔 완료');
         } else {
           toast('영역 미검출 · 미리보기에서 수정 가능');
         }
@@ -2416,8 +2640,8 @@
         shutter.disabled = false;
         if (!detectPaused) scheduleDetect();
       }
-      if (wantAutoPdf && autoPdf) {
-        buildPdf(selectedPages(), { auto: true });
+      if (wantAutoPdf && autoPdf && capturedPage) {
+        exportSingleDoc(capturedPage, { auto: true });
       }
     }
 
@@ -2452,13 +2676,13 @@
       const n = pages.length;
       const sel = selectedPages();
       const sn = sel.length;
-      pdfCount.textContent = String(sn);
+      pdfCount.textContent = String(n);
       badge.textContent = String(n);
       badge.style.display = n ? 'block' : 'none';
       pdfBtn.disabled = n < 1;
       pdfBtn.classList.toggle('active', n >= 1);
       const pdfLabel = pdfBtn.querySelector('span:not(#pdfCount)');
-      if (pdfLabel) pdfLabel.textContent = n ? '미리보기' : 'PDF';
+      if (pdfLabel) pdfLabel.textContent = '문서함';
       const last = pages[n - 1];
       const frame = thumbBtn.querySelector('.thumb-frame');
       if (frame) {
@@ -2480,25 +2704,39 @@
       const n = pages.length;
       const sel = selectedPages();
       const sn = sel.length;
-      modalTitle.textContent = '미리보기 · ' + sn + '/' + n + ' 선택';
-      selCount.textContent = '선택 ' + sn + '장';
       const cur = currentPage();
+      const idx = pageIndexOfId(selectedId);
+      modalTitle.textContent = cur
+        ? ('문서함 · #' + (cur.docNo || (idx + 1)) + ' / 전체 ' + n + '건')
+        : ('문서함 · 전체 ' + n + '건');
+      selCount.textContent = '선택 ' + sn + '건';
       const outN = selectedIndexOf(cur);
-      selPos.textContent = outN > 0 ? ('출력 ' + outN + '번') : '제외됨';
+      selPos.textContent = cur && cur.selected ? ('문서 #' + (cur.docNo || '')) : '선택 안 함';
       const allOn = n > 0 && sn === n;
       selAll.textContent = allOn ? '전체 해제' : '전체 선택';
       if (cur) {
-        btnSelToggle.textContent = cur.selected ? '✓ PDF 포함' : 'PDF 제외';
+        btnSelToggle.textContent = cur.selected ? '✓ 선택됨' : '선택 안 함';
         btnSelToggle.classList.toggle('off', !cur.selected);
       }
-      const idx = pageIndexOfId(selectedId);
       const many = n >= 2;
       navPrev.classList.toggle('on', many);
       navNext.classList.toggle('on', many);
       navPrev.disabled = !many || idx <= 0;
       navNext.disabled = !many || idx < 0 || idx >= n - 1;
-      modalPdfBtn.disabled = buildingPdf || sn < 1;
-      modalPdfBtn.textContent = sn < 1 ? '변환할 이미지 선택' : ('선택한 ' + sn + '장 PDF 변환');
+      const busy = buildingPdf;
+      const none = sn < 1;
+      if (modeBar) modeBar.classList.toggle('emph', sn >= 2);
+      if (modeSplitBtn) modeSplitBtn.classList.toggle('on', !exportMerge);
+      if (modeMergeBtn) modeMergeBtn.classList.toggle('on', exportMerge);
+      if (modalOpenBtn) modalOpenBtn.disabled = busy || none;
+      if (modalSaveBtn) {
+        modalSaveBtn.disabled = busy || none;
+        modalSaveBtn.textContent = '저장 (' + sn + ')';
+      }
+      if (modalShareBtn) {
+        modalShareBtn.disabled = busy || none;
+        modalShareBtn.textContent = '공유 (' + sn + ')';
+      }
     }
 
     function currentPage() {
@@ -2580,7 +2818,7 @@
         chk.type = 'button';
         chk.className = 'chkBtn' + (p.selected ? ' on' : '');
         chk.textContent = p.selected ? String(rank) : '';
-        chk.setAttribute('aria-label', p.selected ? 'PDF 제외' : 'PDF 포함');
+        chk.setAttribute('aria-label', p.selected ? '선택 해제' : '선택');
         chk.addEventListener('click', (e) => {
           e.stopPropagation();
           p.selected = !p.selected;
@@ -2648,12 +2886,13 @@
       if (!p || btnToggle.disabled) return;
       p.showOriginal = !p.showOriginal;
       hidePdfBar();
+      invalidatePdf(p);
       setPreview(p);
       await refreshThumb(p);
     }
 
     async function reapplyFilter(p) {
-      if (!p) return;
+      if (!p) return false;
       const seq = (p.filterSeq = (p.filterSeq || 0) + 1);
       beginOp();
       let src = null;
@@ -2661,34 +2900,52 @@
         const srcBlob = p.croppedBlob || p.originalBlob;
         const bmp = await rasterizeBlob(srcBlob);
         src = drawSource(bmp);
-        if (seq !== p.filterSeq || !pages.includes(p)) return;
+        if (seq !== p.filterSeq || !pages.includes(p)) return true;
         if (p.filterMode === 'color') {
           p.enhancedBlob = p.croppedBlob || p.originalBlob;
         } else {
           const blobs = await blobsFromCrop(src, p.filterMode || 'doc');
-          if (seq !== p.filterSeq || !pages.includes(p)) return;
+          if (seq !== p.filterSeq || !pages.includes(p)) return true;
           p.enhancedBlob = blobs.enhancedBlob;
         }
         p.showOriginal = false;
         hidePdfBar();
+        invalidatePdf(p);
         if (p.id === selectedId && modal.classList.contains('show')) setPreview(p);
         await refreshThumb(p);
         updateFilterBtn();
+        return true;
       } catch (_e) {
-        if (seq === p.filterSeq) toast('필터 적용 실패');
+        if (seq !== p.filterSeq) return true;
+        toast('필터 적용 실패');
+        return false;
       } finally {
         if (src) releaseCanvas(src);
         endOp();
       }
     }
 
+    function renderModal() {
+      updateFilterBtn();
+      renderChrome();
+      if (modal.classList.contains('show')) {
+        renderSelectUi();
+        renderStrip();
+      }
+    }
+
     async function cycleFilter() {
       const p = currentPage();
       if (!p) return;
+      const prevMode = p.filterMode;
       const i = FILTER_MODES.indexOf(p.filterMode);
       p.filterMode = FILTER_MODES[(i < 0 ? 0 : i + 1) % FILTER_MODES.length];
       updateFilterBtn();
-      await reapplyFilter(p);
+      const ok = await reapplyFilter(p);
+      if (!ok) {
+        p.filterMode = prevMode;
+        renderModal();
+      }
     }
 
     async function deletePage() {
@@ -2736,6 +2993,7 @@
           p.corners = corners;
           p.showOriginal = false;
           hidePdfBar();
+          invalidatePdf(p);
           if (p.id === selectedId && modal.classList.contains('show')) setPreview(p);
           await refreshThumb(p);
           return true;
@@ -2765,8 +3023,12 @@
       revokePdfUrl();
     }
 
+    function waitMs(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
     function triggerDownload(blob, name) {
-      revokePdfUrl();
+      const prev = lastPdfUrl;
       lastPdfUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = lastPdfUrl;
@@ -2775,6 +3037,9 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
+      if (prev && prev !== lastPdfUrl) {
+        setTimeout(() => { try { URL.revokeObjectURL(prev); } catch (_e) { /* ignore */ } }, 2000);
+      }
     }
 
     function isPdfHeader(bytes) {
@@ -2783,90 +3048,273 @@
         bytes[3] === 0x46 && bytes[4] === 0x2D);
     }
 
-    async function buildPdf(list, opts) {
+    function presentPdf(bytes, name, titleText) {
+      revokePdfUrl();
+      lastPdfBlob = new Blob([bytes], { type: 'application/pdf' });
+      lastPdfName = name;
+      const kb = Math.max(1, Math.round(lastPdfBlob.size / 1024));
+      pdfBarTitle.textContent = titleText || (name + ' · ' + kb + ' KB');
+      shareBtn.style.display = 'none';
+      if (typeof navigator.canShare === 'function') {
+        const file = new File([lastPdfBlob], lastPdfName, { type: 'application/pdf' });
+        try {
+          if (navigator.canShare({ files: [file] })) shareBtn.style.display = '';
+        } catch (_cs) { /* keep hidden */ }
+      }
+      pdfBar.classList.add('show');
+    }
+
+    async function addJpegPage(pdfDoc, blob) {
+      const raw = await blob.arrayBuffer();
+      const jpg = await pdfDoc.embedJpg(raw);
+      const landscape = jpg.width > jpg.height;
+      const pw = landscape ? A4_H : A4_W;
+      const ph = landscape ? A4_W : A4_H;
+      const page = pdfDoc.addPage([pw, ph]);
+      page.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: window.PDFLib.rgb(1, 1, 1) });
+      const maxW = pw - PDF_MARGIN * 2;
+      const maxH = ph - PDF_MARGIN * 2;
+      const scale = Math.min(maxW / jpg.width, maxH / jpg.height);
+      const w = jpg.width * scale;
+      const h = jpg.height * scale;
+      page.drawImage(jpg, {
+        x: (pw - w) / 2,
+        y: (ph - h) / 2,
+        width: w,
+        height: h
+      });
+    }
+
+    async function buildSingleDocPdf(p) {
+      if (!p) return null;
+      if (p.pdfBytes && isPdfHeader(p.pdfBytes)) return p.pdfBytes;
+      if (!window.PDFLib) throw new Error('pdf-lib');
+      const PDFDocument = window.PDFLib.PDFDocument;
+      const pdfDoc = await PDFDocument.create();
+      const name = p.pdfName || ('docscan-문서' + pad(p.docNo) + '.pdf');
+      pdfDoc.setTitle(name.replace(/\.pdf$/i, ''));
+      pdfDoc.setCreator('docscan');
+      await addJpegPage(pdfDoc, displayBlobOf(p));
+      const bytes = await pdfDoc.save();
+      if (!isPdfHeader(bytes)) throw new Error('pdf header');
+      p.pdfBytes = bytes;
+      p.pdfName = name;
+      return bytes;
+    }
+
+    async function buildMergedPdf(list) {
+      if (!list || !list.length) throw new Error('empty');
+      if (!window.PDFLib) throw new Error('pdf-lib');
+      const PDFDocument = window.PDFLib.PDFDocument;
+      const pdfDoc = await PDFDocument.create();
+      pdfDoc.setTitle('docscan');
+      pdfDoc.setCreator('docscan');
+      for (let i = 0; i < list.length; i++) {
+        await addJpegPage(pdfDoc, displayBlobOf(list[i]));
+      }
+      const bytes = await pdfDoc.save();
+      if (!isPdfHeader(bytes)) throw new Error('pdf header');
+      const d = new Date();
+      const name = 'docscan-통합-' + list.length + '건-' +
+        d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+        '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.pdf';
+      return { bytes: bytes, name: name };
+    }
+
+    async function exportSingleDoc(p, opts) {
       const isAuto = !!(opts && opts.auto);
+      if (!p) return;
       if (buildingPdf) {
-        if (isAuto) autoPdfQueued = true;
+        if (isAuto) autoPdfQueue.push(p);
         return;
       }
       if (pendingOps > 0) {
-        if (isAuto) {
-          autoPdfQueued = true;
-          return;
-        }
-        toast('문서 보정 완료 후 다시 눌러주세요');
-        return;
-      }
-      const targets = Array.isArray(list) ? list.filter((p) => p && p.selected) : selectedPages();
-      if (!targets.length) {
-        if (!isAuto) toast('변환할 이미지를 선택하세요');
+        if (isAuto) autoPdfQueue.push(p);
+        else toast('문서 보정 완료 후 다시 눌러주세요');
         return;
       }
       if (!window.PDFLib) {
         toast('PDF 생성 실패');
         return;
       }
-      const blobs = targets.map((p) => displayBlobOf(p));
-      const gen = pdfGen;
       buildingPdf = true;
       pdfBtn.disabled = true;
-      modalPdfBtn.disabled = true;
+      renderChrome();
       try {
-        const PDFDocument = window.PDFLib.PDFDocument;
-        const pdfDoc = await PDFDocument.create();
-        pdfDoc.setTitle('docscan');
-        pdfDoc.setCreator('docscan');
-        for (let i = 0; i < blobs.length; i++) {
-          const raw = await blobs[i].arrayBuffer();
-          const jpg = await pdfDoc.embedJpg(raw);
-          const landscape = jpg.width > jpg.height;
-          const pw = landscape ? A4_H : A4_W;
-          const ph = landscape ? A4_W : A4_H;
-          const page = pdfDoc.addPage([pw, ph]);
-          page.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: window.PDFLib.rgb(1, 1, 1) });
-          const maxW = pw - PDF_MARGIN * 2;
-          const maxH = ph - PDF_MARGIN * 2;
-          const scale = Math.min(maxW / jpg.width, maxH / jpg.height);
-          const w = jpg.width * scale;
-          const h = jpg.height * scale;
-          page.drawImage(jpg, {
-            x: (pw - w) / 2,
-            y: (ph - h) / 2,
-            width: w,
-            height: h
-          });
-        }
-        const bytes = await pdfDoc.save();
-        if (gen !== pdfGen || tornDown) return;
-        if (!isPdfHeader(bytes)) throw new Error('pdf header');
-        lastPdfBlob = new Blob([bytes], { type: 'application/pdf' });
-        lastPdfName = stampName();
+        const bytes = await buildSingleDocPdf(p);
+        if (tornDown) return;
+        const kb = Math.max(1, Math.round(bytes.length / 1024));
+        presentPdf(bytes, p.pdfName, '문서 #' + p.docNo + ' PDF · ' + kb + ' KB');
         triggerDownload(lastPdfBlob, lastPdfName);
-        const nPages = pdfDoc.getPageCount();
-        const kb = Math.max(1, Math.round(lastPdfBlob.size / 1024));
-        pdfBarTitle.textContent = 'PDF 완성 · ' + nPages + '쪽 · ' + kb + ' KB';
-        shareBtn.style.display = 'none';
-        if (typeof navigator.canShare === 'function') {
-          const file = new File([lastPdfBlob], lastPdfName, { type: 'application/pdf' });
-          try {
-            if (navigator.canShare({ files: [file] })) shareBtn.style.display = '';
-          } catch (_cs) { /* keep hidden */ }
-        }
-        pdfBar.classList.add('show');
       } catch (_e) {
         hidePdfBar();
         toast('PDF 생성 실패');
       } finally {
         buildingPdf = false;
         renderChrome();
-        if (autoPdfQueued && autoPdf && pendingOps === 0 && !tornDown) {
-          autoPdfQueued = false;
-          const sel = selectedPages();
-          if (sel.length) buildPdf(sel, { auto: true });
-        } else if (autoPdfQueued && (!autoPdf || tornDown)) {
-          autoPdfQueued = false;
+        if (autoPdf && pendingOps === 0 && !tornDown) drainAutoPdfQueue();
+      }
+    }
+
+    async function withPdfLock(fn) {
+      if (buildingPdf) return;
+      if (pendingOps > 0) {
+        toast('문서 보정 완료 후 다시 눌러주세요');
+        return;
+      }
+      if (!window.PDFLib) {
+        toast('PDF 생성 실패');
+        return;
+      }
+      buildingPdf = true;
+      renderChrome();
+      try {
+        await fn();
+      } catch (_e) {
+        toast('PDF 생성 실패');
+      } finally {
+        buildingPdf = false;
+        renderChrome();
+        if (autoPdf && pendingOps === 0 && !tornDown) drainAutoPdfQueue();
+      }
+    }
+
+    async function modalOpenSelected() {
+      const sel = selectedPages();
+      if (!sel.length) return;
+      await withPdfLock(async () => {
+        if (exportMerge && sel.length >= 2) {
+          const merged = await buildMergedPdf(sel);
+          const kb = Math.max(1, Math.round(merged.bytes.length / 1024));
+          presentPdf(merged.bytes, merged.name, '통합 PDF · ' + sel.length + '건 · ' + kb + ' KB');
+        } else {
+          const p = sel[0];
+          const bytes = await buildSingleDocPdf(p);
+          const kb = Math.max(1, Math.round(bytes.length / 1024));
+          presentPdf(bytes, p.pdfName, '문서 #' + p.docNo + ' PDF · ' + kb + ' KB');
+        }
+        openPdf();
+      });
+    }
+
+    async function modalSaveSelected() {
+      const sel = selectedPages();
+      if (!sel.length) return;
+      await withPdfLock(async () => {
+        if (exportMerge && sel.length >= 2) {
+          const merged = await buildMergedPdf(sel);
+          const kb = Math.max(1, Math.round(merged.bytes.length / 1024));
+          presentPdf(merged.bytes, merged.name, '통합 PDF · ' + sel.length + '건 · ' + kb + ' KB');
+          triggerDownload(lastPdfBlob, lastPdfName);
+        } else {
+          let last = null;
+          for (let i = 0; i < sel.length; i++) {
+            const bytes = await buildSingleDocPdf(sel[i]);
+            last = { p: sel[i], bytes: bytes };
+            triggerDownload(new Blob([bytes], { type: 'application/pdf' }), sel[i].pdfName);
+            if (i < sel.length - 1) await waitMs(250);
+          }
+          if (last) {
+            const kb = Math.max(1, Math.round(last.bytes.length / 1024));
+            presentPdf(last.bytes, last.p.pdfName, '문서 #' + last.p.docNo + ' PDF · ' + kb + ' KB');
+          }
+          toast('선택한 ' + sel.length + '개 문서 개별 저장 완료');
+        }
+      });
+    }
+
+    function mergedSelKey(list) {
+      return list.map((x) => (x.docNo || '') + ':' + (x.applySeq || 0) + ':' + (x.filterMode || '') + ':' + (!!x.showOriginal)).join(',');
+    }
+
+    async function sharePdfFiles(files, title, multiHint) {
+      if (!files || !files.length) return;
+      let canMulti = false;
+      if (typeof navigator.canShare === 'function') {
+        try { canMulti = !!navigator.canShare({ files: files }); } catch (_cs) { canMulti = false; }
+      }
+      if (canMulti && navigator.share) {
+        try {
+          await navigator.share({ files: files, title: title });
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+          if (e && e.name === 'NotAllowedError') {
+            toast('PDF 준비 완료 · 공유 버튼을 한 번 더 눌러주세요');
+            return;
+          }
+          throw e;
+        }
+        return;
+      }
+      if (files.length === 1 && navigator.share) {
+        try {
+          await navigator.share({ files: files, title: title });
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+          if (e && e.name === 'NotAllowedError') {
+            toast('PDF 준비 완료 · 공유 버튼을 한 번 더 눌러주세요');
+            return;
+          }
+          toast(multiHint);
+        }
+        return;
+      }
+      toast(multiHint);
+    }
+
+    async function modalShareSelected() {
+      const sel = selectedPages();
+      if (!sel.length) return;
+      const multiHint = "이 브라우저는 다중 파일 공유 미지원 · 1건씩 선택하거나 '1개 PDF 합치기'로 공유해 주세요";
+      const useMerge = exportMerge && sel.length >= 2;
+      if (!useMerge) {
+        let allCached = true;
+        for (let i = 0; i < sel.length; i++) {
+          if (!sel[i].pdfBytes || !isPdfHeader(sel[i].pdfBytes)) { allCached = false; break; }
+        }
+        if (allCached) {
+          const files = [];
+          for (let i = 0; i < sel.length; i++) {
+            files.push(new File([sel[i].pdfBytes], sel[i].pdfName, { type: 'application/pdf' }));
+          }
+          const last = sel[sel.length - 1];
+          presentPdf(last.pdfBytes, last.pdfName, '문서 #' + last.docNo + ' PDF · ' + Math.max(1, Math.round(last.pdfBytes.length / 1024)) + ' KB');
+          await sharePdfFiles(files, 'docscan 문서 ' + files.length + '건', multiHint);
+          return;
+        }
+      } else {
+        const key = mergedSelKey(sel);
+        if (lastMergedKey === key && lastMergedBytes && isPdfHeader(lastMergedBytes)) {
+          const file = new File([lastMergedBytes], lastMergedName, { type: 'application/pdf' });
+          presentPdf(lastMergedBytes, lastMergedName, '통합 PDF · ' + sel.length + '건 · ' + Math.max(1, Math.round(lastMergedBytes.length / 1024)) + ' KB');
+          await sharePdfFiles([file], lastMergedName, multiHint);
+          return;
         }
       }
+      await withPdfLock(async () => {
+        if (useMerge) {
+          const merged = await buildMergedPdf(sel);
+          lastMergedBytes = merged.bytes;
+          lastMergedName = merged.name;
+          lastMergedKey = mergedSelKey(sel);
+          const kb = Math.max(1, Math.round(merged.bytes.length / 1024));
+          presentPdf(merged.bytes, merged.name, '통합 PDF · ' + sel.length + '건 · ' + kb + ' KB');
+          const file = new File([merged.bytes], merged.name, { type: 'application/pdf' });
+          await sharePdfFiles([file], merged.name, multiHint);
+          return;
+        }
+        const files = [];
+        for (let i = 0; i < sel.length; i++) {
+          const bytes = await buildSingleDocPdf(sel[i]);
+          files.push(new File([bytes], sel[i].pdfName, { type: 'application/pdf' }));
+        }
+        const last = sel[sel.length - 1];
+        if (last && last.pdfBytes) {
+          const kb = Math.max(1, Math.round(last.pdfBytes.length / 1024));
+          presentPdf(last.pdfBytes, last.pdfName, '문서 #' + last.docNo + ' PDF · ' + kb + ' KB');
+        }
+        await sharePdfFiles(files, 'docscan 문서 ' + files.length + '건', multiHint);
+      });
     }
 
     function openPdf() {
@@ -2884,7 +3332,9 @@
         if (navigator.share) {
           await navigator.share({ files: [file], title: lastPdfName });
         }
-      } catch (_e) { /* user cancel */ }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
     }
 
     function teardown() {
@@ -2912,6 +3362,7 @@
       autoPdf = !autoPdf;
       autoPdfBtn.classList.toggle('on', autoPdf);
       autoPdfBtn.setAttribute('aria-pressed', autoPdf ? 'true' : 'false');
+      if (!autoPdf) autoPdfQueue = [];
     });
     editBtn.addEventListener('click', () => {
       editAfterCapture = !editAfterCapture;
@@ -2946,7 +3397,17 @@
       renderChrome();
       renderStrip();
     });
-    modalPdfBtn.addEventListener('click', () => { buildPdf(selectedPages()); });
+    if (modeSplitBtn) modeSplitBtn.addEventListener('click', () => {
+      exportMerge = false;
+      renderSelectUi();
+    });
+    if (modeMergeBtn) modeMergeBtn.addEventListener('click', () => {
+      exportMerge = true;
+      renderSelectUi();
+    });
+    if (modalOpenBtn) modalOpenBtn.addEventListener('click', () => { modalOpenSelected(); });
+    if (modalSaveBtn) modalSaveBtn.addEventListener('click', () => { modalSaveSelected(); });
+    if (modalShareBtn) modalShareBtn.addEventListener('click', () => { modalShareSelected(); });
     previewWrap.addEventListener('touchstart', (e) => {
       swipeIgnore = true;
       swipeLock = false;
@@ -3026,7 +3487,9 @@
       refineCornersHighRes,
       trimResidualBorder,
       enhanceDocumentCanvas,
-      autoDetectAndExtract
+      autoDetectAndExtract,
+      buildSingleDocPdf,
+      buildMergedPdf
     };
 
     async function boot() {

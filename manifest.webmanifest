@@ -2,6 +2,7 @@
   "name": "DocScan — 정밀 문서 PDF 스캐너",
   "short_name": "DocScan",
   "start_url": "./scan.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",

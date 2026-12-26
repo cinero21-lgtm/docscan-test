@@ -3,11 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>docscan</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0f172a">
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -315,6 +319,82 @@
     .edBtn.danger { background: rgba(220,38,38,.32); border-color: rgba(248,113,113,.55); color: #fecaca; }
     .edBtn[disabled] { opacity: .4; }
     .edSpacer { flex: 1; }
+    #modalHead, #editorHead { min-width: 0; overflow: hidden; gap: 8px; }
+    #modalHeadActions {
+      display: flex; align-items: center; gap: 6px;
+      flex: 0 0 auto; min-width: 0;
+    }
+    #modalHead #importBtn {
+      width: auto; height: 32px; padding: 0 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 700;
+      white-space: nowrap;
+    }
+    #saveSheet {
+      position: absolute; inset: 0; z-index: 70;
+      display: none; overflow: hidden;
+    }
+    #saveSheet.show { display: block; }
+    #saveSheetBackdrop {
+      position: absolute; inset: 0; background: rgba(0,0,0,.55);
+    }
+    #saveSheetPanel {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      width: 100%; max-width: 100%; min-width: 0;
+      max-height: min(88dvh, 580px);
+      overflow-x: hidden; overflow-y: auto;
+      background: #101418;
+      border-radius: 16px 16px 0 0;
+      padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+    #saveSheetHead {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; min-width: 0;
+    }
+    #saveSheetHead span { font-size: 14px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #saveSheetClose {
+      width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+      background: rgba(255,255,255,.1); color: #fff; font-size: 18px; flex: 0 0 auto;
+    }
+    .saveLabel { font-size: 11px; color: #9aa3af; margin: 10px 0 4px; }
+    #saveTargetSummary {
+      font-size: 13px; font-weight: 700; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #saveModeRow, #saveFolderActions, #savePresetRow, #saveSheetActions {
+      display: flex; align-items: center; gap: 6px;
+      min-width: 0; width: 100%;
+    }
+    #saveFolderActions, #savePresetRow { flex-wrap: wrap; }
+    #saveModeRow button, #saveFolderActions button, #savePresetRow button, #saveSheetActions button {
+      flex: 1 1 0; min-width: 0; height: 34px; padding: 0 6px;
+      border: 1px solid rgba(255,255,255,.22); border-radius: 10px;
+      background: rgba(255,255,255,.08); color: #e8e8e8;
+      font-size: 11px; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #saveModeSplit.on, #saveModeMerge.on, #savePresetRow button.on {
+      background: rgba(52,211,153,.22);
+      border-color: rgba(52,211,153,.7);
+      color: #d1fae5;
+    }
+    #prefixInput {
+      width: 100%; min-width: 0; height: 36px; padding: 0 10px;
+      border-radius: 10px; border: 1px solid rgba(255,255,255,.22);
+      background: rgba(255,255,255,.08); color: #fff; font-size: 13px;
+    }
+    #savePreviewBox, #saveResultBox, #saveFolderPath {
+      font-size: 12px; line-height: 1.4; padding: 8px 10px; border-radius: 10px;
+      background: rgba(255,255,255,.06); min-width: 0;
+      overflow-wrap: anywhere; word-break: break-all;
+    }
+    #saveResultBox { display: none; margin-top: 8px; color: #d1fae5; }
+    #saveResultBox.show { display: block; }
+    #saveFolderHint { font-size: 11px; color: #9aa3af; line-height: 1.35; margin: 6px 0 0; }
+    #confirmSaveBtn {
+      background: #f3f3f3; color: #111; height: 40px; font-size: 12px; font-weight: 800;
+    }
+    #saveSheetActions { flex-direction: column; }
+    #saveSheetActions button { width: 100%; flex: 0 0 auto; height: 40px; }
     button { appearance: none; cursor: pointer; }
     button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   </style>
@@ -353,10 +433,14 @@
         <button id="pdfBarClose" class="ghost" type="button" aria-label="닫기">×</button>
       </div>
     </div>
+    <input type="file" id="importInput" accept="image/*" multiple hidden>
     <div id="modal">
       <div id="modalHead">
         <span id="modalTitle">문서함</span>
-        <button id="modalClose" type="button" aria-label="닫기">×</button>
+        <div id="modalHeadActions">
+          <button id="importBtn" type="button">+ 사진</button>
+          <button id="modalClose" type="button" aria-label="닫기">×</button>
+        </div>
       </div>
       <div id="previewWrap">
         <button id="navPrev" class="navBtn" type="button" aria-label="이전">‹</button>
@@ -387,6 +471,45 @@
         <button id="modalShareBtn" type="button" disabled>공유 (0)</button>
       </div>
     </div>
+    <div id="saveSheet" aria-hidden="true">
+      <div id="saveSheetBackdrop"></div>
+      <div id="saveSheetPanel" role="dialog" aria-labelledby="saveSheetTitle">
+        <div id="saveSheetHead">
+          <span id="saveSheetTitle">저장 설정</span>
+          <button id="saveSheetClose" type="button" aria-label="닫기">×</button>
+        </div>
+        <div id="saveTargetSummary"></div>
+        <div class="saveLabel">출력 방식</div>
+        <div id="saveModeRow">
+          <button id="saveModeSplit" class="on" type="button">개별 PDF 분리</button>
+          <button id="saveModeMerge" type="button">1개 PDF 합치기</button>
+        </div>
+        <div class="saveLabel">저장 폴더 / 경로</div>
+        <div id="saveFolderPath"></div>
+        <div id="saveFolderActions">
+          <button id="saveFolderPick" type="button">저장 폴더 선택</button>
+          <button id="saveFolderChange" type="button">폴더 변경</button>
+          <button id="saveFolderReset" type="button">초기화</button>
+        </div>
+        <p id="saveFolderHint"></p>
+        <div class="saveLabel">분류명 (폴더/파일 접두사)</div>
+        <input id="prefixInput" type="text" maxlength="40" autocomplete="off" spellcheck="false">
+        <div id="savePresetRow">
+          <button type="button" data-prefix="문서">문서</button>
+          <button type="button" data-prefix="계약서">계약서</button>
+          <button type="button" data-prefix="영수증">영수증</button>
+          <button type="button" data-prefix="신분증">신분증</button>
+        </div>
+        <div class="saveLabel">저장 파일명 미리보기</div>
+        <div id="savePreviewBox"></div>
+        <div id="saveResultBox"></div>
+        <div class="saveLabel"></div>
+        <div id="saveSheetActions">
+          <button id="confirmSaveBtn" type="button">선택한 0건 PDF 변환 &amp; 저장</button>
+          <button id="saveViaShareBtn" type="button">파일 앱으로 위치 지정</button>
+        </div>
+      </div>
+    </div>
     <div id="editorLayer">
       <div id="editorHead">
         <span></span>
@@ -410,6 +533,12 @@
     const JPEG_ORIG = 0.92;
     const JPEG_CORR = 0.9;
     const MAX_OUT_SIDE = 2480;
+    const IMPORT_MAX_SIDE = 3200;
+    const PREFIX_LS_KEY = 'docscan-prefix';
+    const PREFIX_DEFAULT = 'docscan';
+    const PREFS_DB = 'docscan-prefs';
+    const HANDLE_STORE = 'handles';
+    const HANDLE_KEY = 'saveDir';
     const FILTER_MODES = ['doc', 'bw', 'color'];
     const FILTER_LABELS = { doc: '필터:문서', bw: '필터:흑백', color: '필터:원본' };
     const QUAD_MIN = 40;
@@ -471,6 +600,25 @@
     const modalOpenBtn = document.getElementById('modalOpenBtn');
     const modalSaveBtn = document.getElementById('modalSaveBtn');
     const modalShareBtn = document.getElementById('modalShareBtn');
+    const importBtn = document.getElementById('importBtn');
+    const importInput = document.getElementById('importInput');
+    const saveSheet = document.getElementById('saveSheet');
+    const saveSheetBackdrop = document.getElementById('saveSheetBackdrop');
+    const saveSheetClose = document.getElementById('saveSheetClose');
+    const saveTargetSummary = document.getElementById('saveTargetSummary');
+    const saveModeSplit = document.getElementById('saveModeSplit');
+    const saveModeMerge = document.getElementById('saveModeMerge');
+    const saveFolderPath = document.getElementById('saveFolderPath');
+    const saveFolderPick = document.getElementById('saveFolderPick');
+    const saveFolderChange = document.getElementById('saveFolderChange');
+    const saveFolderReset = document.getElementById('saveFolderReset');
+    const saveFolderHint = document.getElementById('saveFolderHint');
+    const prefixInput = document.getElementById('prefixInput');
+    const savePresetRow = document.getElementById('savePresetRow');
+    const savePreviewBox = document.getElementById('savePreviewBox');
+    const saveResultBox = document.getElementById('saveResultBox');
+    const confirmSaveBtn = document.getElementById('confirmSaveBtn');
+    const saveViaShareBtn = document.getElementById('saveViaShareBtn');
     let swipeX0 = 0;
     let swipeY0 = 0;
     let swipeLock = false;
@@ -510,6 +658,8 @@
     let previewUrl = null;
     let lastPdfBlob = null;
     let lastPdfName = '';
+    let lastPdfPage = null;
+    let saveSheetTarget = null;
     let lastPdfUrl = null;
     let lastMergedKey = '';
     let lastMergedBytes = null;
@@ -520,6 +670,12 @@
     let ed = null;
     let edPage = null;
     let edIsNew = false;
+    let saveDirHandle = null;
+    let savePrefix = PREFIX_DEFAULT;
+    try {
+      const storedPrefix = localStorage.getItem(PREFIX_LS_KEY);
+      if (storedPrefix) savePrefix = storedPrefix;
+    } catch (_ls) { /* ignore */ }
 
     function clearNode(el) {
       while (el.firstChild) el.removeChild(el.firstChild);
@@ -542,6 +698,145 @@
       const d = new Date();
       return 'docscan-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
         '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.pdf';
+    }
+
+    function yyyymmdd(d) {
+      const x = d || new Date();
+      return x.getFullYear() + pad(x.getMonth() + 1) + pad(x.getDate());
+    }
+
+    function sanitizePrefix(raw) {
+      const s = String(raw == null ? '' : raw).replace(/[/\\:*?"<>|]/g, '').trim();
+      return s || PREFIX_DEFAULT;
+    }
+
+    function persistPrefix(val) {
+      savePrefix = sanitizePrefix(val);
+      try { localStorage.setItem(PREFIX_LS_KEY, savePrefix); } catch (_e) { /* ignore */ }
+      return savePrefix;
+    }
+
+    function buildSaveFileName(opts) {
+      const o = opts || {};
+      const prefix = sanitizePrefix(o.prefix != null ? o.prefix : savePrefix);
+      const date = o.date || yyyymmdd();
+      if (o.mergeCount) return prefix + '_' + date + '_통합' + o.mergeCount + '건.pdf';
+      const docNo = o.docNo != null ? o.docNo : 1;
+      return prefix + '_' + date + '_문서' + pad(docNo) + '.pdf';
+    }
+
+    function supportsDirPicker() {
+      return typeof window.showDirectoryPicker === 'function';
+    }
+
+    function folderDisplayName() {
+      if (saveDirHandle && saveDirHandle.name) return saveDirHandle.name;
+      return supportsDirPicker() ? '기본 다운로드 폴더' : '기기 다운로드(Download) 폴더';
+    }
+
+    function openPrefsDb() {
+      if (typeof indexedDB === 'undefined') return Promise.reject(new Error('indexedDB_unavailable'));
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(PREFS_DB, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(HANDLE_STORE)) db.createObjectStore(HANDLE_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('idb'));
+      });
+    }
+
+    async function idbPutSaveDir(handle) {
+      const db = await openPrefsDb();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(HANDLE_STORE, 'readwrite');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error('idb put'));
+          const store = tx.objectStore(HANDLE_STORE);
+          if (handle) store.put(handle, HANDLE_KEY);
+          else store.delete(HANDLE_KEY);
+        });
+      } finally {
+        db.close();
+      }
+    }
+
+    async function idbGetSaveDir() {
+      const db = await openPrefsDb();
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(HANDLE_STORE, 'readonly');
+          const req = tx.objectStore(HANDLE_STORE).get(HANDLE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error || new Error('idb get'));
+        });
+      } finally {
+        db.close();
+      }
+    }
+
+    async function restoreSaveDir() {
+      if (!supportsDirPicker()) return;
+      try {
+        const h = await idbGetSaveDir();
+        if (h) saveDirHandle = h;
+      } catch (_e) { /* ignore */ }
+    }
+
+    async function ensureDirPermission(handle) {
+      if (!handle) return false;
+      const opts = { mode: 'readwrite' };
+      try {
+        if (typeof handle.queryPermission === 'function') {
+          const q = await handle.queryPermission(opts);
+          if (q === 'granted') return true;
+        }
+        if (typeof handle.requestPermission === 'function') {
+          const r = await handle.requestPermission(opts);
+          return r === 'granted';
+        }
+        return true;
+      } catch (_e) {
+        return false;
+      }
+    }
+
+    async function uniqueFileNameInDir(dirHandle, fileName) {
+      const m = String(fileName || 'docscan.pdf').match(/^(.*?)(\.pdf)?$/i);
+      const base = (m && m[1]) || 'docscan';
+      const ext = '.pdf';
+      let name = base + ext;
+      let n = 2;
+      while (n < 200) {
+        try {
+          await dirHandle.getFileHandle(name);
+          name = base + '(' + n + ')' + ext;
+          n += 1;
+        } catch (_miss) {
+          return name;
+        }
+      }
+      return base + '_' + Date.now() + ext;
+    }
+
+    async function writePdfToDir(dirHandle, fileName, bytes) {
+      const unique = await uniqueFileNameInDir(dirHandle, fileName);
+      const fh = await dirHandle.getFileHandle(unique, { create: true });
+      const w = await fh.createWritable();
+      let wrote = false;
+      try {
+        await w.write(bytes);
+        await w.close();
+        wrote = true;
+      } catch (e) {
+        if (!wrote) {
+          try { await w.abort(); } catch (_a) { /* ignore */ }
+        }
+        throw e;
+      }
+      return unique;
     }
 
     function releaseCanvas(c) {
@@ -984,6 +1279,32 @@
       }
       if (w <= cap && h <= cap) return canvas;
       const scale = cap / Math.max(w, h);
+      const out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(w * scale));
+      out.height = Math.max(1, Math.round(h * scale));
+      const ctx = out.getContext('2d');
+      if (!ctx) {
+        releaseCanvas(out);
+        return canvas;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, out.width, out.height);
+      releaseCanvas(canvas);
+      return out;
+    }
+
+    function fitMaxSideCap(canvas, cap) {
+      if (!canvas) return null;
+      const w = canvas.width;
+      const h = canvas.height;
+      const limit = cap || MAX_OUT_SIDE;
+      if (!w || !h) {
+        releaseCanvas(canvas);
+        return null;
+      }
+      if (w <= limit && h <= limit) return canvas;
+      const scale = limit / Math.max(w, h);
       const out = document.createElement('canvas');
       out.width = Math.max(1, Math.round(w * scale));
       out.height = Math.max(1, Math.round(h * scale));
@@ -2647,6 +2968,106 @@
       }
     }
 
+    async function addImportedPageFromCanvas(source) {
+      let extractedOut = null;
+      try {
+        const originalBlob = await canvasToBlob(source, 'image/jpeg', JPEG_ORIG);
+        let corners = null;
+        let croppedBlob = originalBlob;
+        let enhancedBlob = originalBlob;
+        const extracted = await autoDetectAndExtract(source, null);
+        if (extracted && extracted.canvas) {
+          extractedOut = extracted.canvas;
+          corners = extracted.corners || null;
+          const blobs = await blobsFromCrop(extractedOut, 'doc');
+          croppedBlob = blobs.croppedBlob;
+          enhancedBlob = blobs.enhancedBlob;
+        } else {
+          const limited = fitMaxSide(source);
+          if (limited !== source) {
+            source = null;
+            extractedOut = limited;
+          }
+          const blobs = await blobsFromCrop(limited, 'doc');
+          croppedBlob = originalBlob;
+          enhancedBlob = blobs.enhancedBlob;
+        }
+        const page = {
+          id: String(++pageSeq),
+          docNo: ++docSeq,
+          originalBlob,
+          croppedBlob,
+          enhancedBlob,
+          filterMode: 'doc',
+          showOriginal: false,
+          filterSeq: 0,
+          thumbUrl: '',
+          corners,
+          selected: true,
+          pdfBytes: null,
+          pdfName: ''
+        };
+        page.pdfName = 'docscan-문서' + pad(page.docNo) + '.pdf';
+        page.thumbUrl = await makeThumbUrl(displayBlobOf(page));
+        pages.push(page);
+        return true;
+      } finally {
+        if (extractedOut) releaseCanvas(extractedOut);
+        if (source) releaseCanvas(source);
+      }
+    }
+
+    async function importGalleryFiles(fileList) {
+      const files = [];
+      const list = fileList || [];
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        if (!f) continue;
+        if (f.type && f.type.indexOf('image/') !== 0) continue;
+        files.push(f);
+        if (files.length >= 20) break;
+      }
+      if (!files.length) {
+        toast('이미지 파일을 선택해 주세요');
+        return;
+      }
+      beginOp();
+      let added = 0;
+      try {
+        for (let i = 0; i < files.length; i++) {
+          toast('사진 불러오는 중 (' + (i + 1) + '/' + files.length + ')…');
+          let source = null;
+          try {
+            const bmp = await rasterizeBlob(files[i]);
+            source = drawSource(bmp);
+            source = fitMaxSideCap(source, IMPORT_MAX_SIDE);
+            if (!source) continue;
+            const ok = await addImportedPageFromCanvas(source);
+            source = null;
+            if (ok) added += 1;
+          } catch (_one) {
+            if (source) releaseCanvas(source);
+          }
+        }
+      } finally {
+        endOp();
+      }
+      hidePdfBar();
+      renderChrome();
+      if (added) {
+        toast(added + '장 정밀 크롭 완료 · PDF로 변환할 문서를 선택하세요');
+        openModal();
+      } else {
+        toast('사진을 불러오지 못했습니다');
+      }
+    }
+
+    function openImportPicker() {
+      if (!importInput) return;
+      importInput.value = '';
+      importInput.click();
+    }
+
     function selectedPages() {
       const out = [];
       for (let i = 0; i < pages.length; i++) {
@@ -3050,7 +3471,8 @@
         bytes[3] === 0x46 && bytes[4] === 0x2D);
     }
 
-    function presentPdf(bytes, name, titleText) {
+    function presentPdf(bytes, name, titleText, singlePage) {
+      lastPdfPage = singlePage || null;
       revokePdfUrl();
       lastPdfBlob = new Blob([bytes], { type: 'application/pdf' });
       lastPdfName = name;
@@ -3146,8 +3568,8 @@
         const bytes = await buildSingleDocPdf(p);
         if (tornDown) return;
         const kb = Math.max(1, Math.round(bytes.length / 1024));
-        presentPdf(bytes, p.pdfName, '문서 #' + p.docNo + ' PDF · ' + kb + ' KB');
-        triggerDownload(lastPdfBlob, lastPdfName);
+        presentPdf(bytes, p.pdfName, '문서 #' + p.docNo + ' PDF 준비됨 · ' + kb + ' KB', p);
+        if (!isAuto) triggerDownload(lastPdfBlob, lastPdfName);
       } catch (_e) {
         hidePdfBar();
         toast('PDF 생성 실패');
@@ -3199,37 +3621,361 @@
       });
     }
 
-    async function modalSaveSelected() {
-      const sel = selectedPages();
+    function setBoxLines(el, lines) {
+      if (!el) return;
+      clearNode(el);
+      const arr = lines || [];
+      for (let i = 0; i < arr.length; i++) {
+        if (i) el.appendChild(document.createElement('br'));
+        el.appendChild(document.createTextNode(arr[i]));
+      }
+    }
+
+    function setExportMerge(on) {
+      exportMerge = !!on;
+      if (modeSplitBtn) modeSplitBtn.classList.toggle('on', !exportMerge);
+      if (modeMergeBtn) modeMergeBtn.classList.toggle('on', exportMerge);
+      if (saveModeSplit) saveModeSplit.classList.toggle('on', !exportMerge);
+      if (saveModeMerge) saveModeMerge.classList.toggle('on', exportMerge);
+      renderSelectUi();
+      refreshSavePreview();
+    }
+
+    function currentPrefix() {
+      return sanitizePrefix(prefixInput ? prefixInput.value : savePrefix);
+    }
+
+    function plannedSaveNames(sel) {
+      const prefix = currentPrefix();
+      const date = yyyymmdd();
+      const list = sel || selectedPages();
+      if (exportMerge && list.length >= 2) {
+        return [buildSaveFileName({ prefix: prefix, date: date, mergeCount: list.length })];
+      }
+      const names = [];
+      for (let i = 0; i < list.length; i++) {
+        names.push(buildSaveFileName({ prefix: prefix, date: date, docNo: list[i].docNo }));
+      }
+      return names;
+    }
+
+    function saveSheetSel() {
+      if (saveSheetTarget && saveSheetTarget.page) return [saveSheetTarget.page];
+      return selectedPages();
+    }
+
+    function refreshSavePreview() {
+      const raw = !!(saveSheetTarget && saveSheetTarget.raw);
+      const sel = saveSheetSel();
+      const sn = raw ? 1 : sel.length;
+      const nos = [];
+      for (let i = 0; i < sel.length && i < 8; i++) nos.push('#' + sel[i].docNo);
+      const extra = sel.length > 8 ? '…' : '';
+      if (saveTargetSummary) {
+        saveTargetSummary.textContent = raw
+          ? ('PDF 1건 · ' + (lastPdfName || '준비된 PDF'))
+          : (sn
+            ? ('선택한 ' + sn + '건 (' + nos.join(', ') + extra + ')')
+            : '선택한 문서가 없습니다');
+      }
+      if (confirmSaveBtn) {
+        confirmSaveBtn.textContent = '선택한 ' + sn + '건 PDF 변환 & 저장';
+        confirmSaveBtn.disabled = sn < 1 || buildingPdf;
+      }
+      if (saveViaShareBtn) saveViaShareBtn.disabled = sn < 1 || buildingPdf;
+      const folder = folderDisplayName();
+      const names = raw
+        ? [lastPdfName || buildSaveFileName({ prefix: currentPrefix(), mergeCount: 1 })]
+        : plannedSaveNames(sel);
+      const lines = ['📁 ' + folder + '/'];
+      for (let i = 0; i < names.length && i < 4; i++) lines.push(names[i]);
+      if (names.length > 4) lines.push('외 ' + (names.length - 4) + '건');
+      setBoxLines(savePreviewBox, lines);
+      if (saveModeSplit) saveModeSplit.classList.toggle('on', !exportMerge);
+      if (saveModeMerge) saveModeMerge.classList.toggle('on', exportMerge);
+    }
+
+    function renderSaveFolderUi() {
+      const picker = supportsDirPicker();
+      const hasDir = !!(picker && saveDirHandle);
+      clearNode(saveFolderPath);
+      if (saveFolderPath) {
+        saveFolderPath.appendChild(document.createTextNode(
+          hasDir
+            ? ('📁 ' + saveDirHandle.name + ' (지정 폴더 직접 저장)')
+            : (picker ? '📁 기본 다운로드 폴더' : '📁 기기 다운로드(Download) 폴더')
+        ));
+      }
+      if (saveFolderPick) saveFolderPick.style.display = picker && !hasDir ? '' : 'none';
+      if (saveFolderChange) saveFolderChange.style.display = picker && hasDir ? '' : 'none';
+      if (saveFolderReset) saveFolderReset.style.display = picker && hasDir ? '' : 'none';
+      if (saveFolderHint) {
+        saveFolderHint.textContent = picker
+          ? (hasDir ? '선택한 폴더에 PDF를 직접 저장합니다.' : '폴더를 지정하지 않으면 브라우저 기본 다운로드 폴더에 저장됩니다.')
+          : '모바일 브라우저는 기본 다운로드 폴더에 저장됩니다. 다른 폴더에 저장하려면 아래 \'파일 앱으로 위치 지정\'을 이용하세요.';
+      }
+      if (saveFolderPick) saveFolderPick.textContent = '저장 폴더 선택';
+      if (saveFolderChange) saveFolderChange.textContent = '폴더 변경';
+      if (saveFolderReset) saveFolderReset.textContent = '초기화';
+      refreshSavePreview();
+    }
+
+    function openSaveSheet(target) {
+      let t = null;
+      if (target && target.page && pages.includes(target.page)) {
+        t = { page: target.page };
+      } else if (target && target.raw) {
+        if (!lastPdfBlob) {
+          toast('PDF가 준비되지 않았습니다');
+          return;
+        }
+        t = { raw: true };
+      }
+      if (!t && !selectedPages().length) {
+        toast('PDF로 변환할 문서를 선택하세요');
+        return;
+      }
+      saveSheetTarget = t;
+      if (prefixInput) prefixInput.value = savePrefix;
+      if (saveResultBox) {
+        saveResultBox.classList.remove('show');
+        clearNode(saveResultBox);
+      }
+      renderSaveFolderUi();
+      saveSheet.classList.add('show');
+      saveSheet.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeSaveSheet() {
+      if (!saveSheet) return;
+      saveSheet.classList.remove('show');
+      saveSheet.setAttribute('aria-hidden', 'true');
+      saveSheetTarget = null;
+    }
+
+    async function pickSaveFolder() {
+      if (!supportsDirPicker()) return;
+      try {
+        const h = await window.showDirectoryPicker({ mode: 'readwrite' });
+        saveDirHandle = h;
+        try { await idbPutSaveDir(h); } catch (_idb) { /* memory only */ }
+        renderSaveFolderUi();
+        toast('저장 폴더: ' + (h.name || '선택됨'));
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        toast('폴더를 선택하지 못했습니다');
+      }
+    }
+
+    async function resetSaveFolder() {
+      saveDirHandle = null;
+      try { await idbPutSaveDir(null); } catch (_e) { /* ignore */ }
+      renderSaveFolderUi();
+      toast('기본 다운로드 폴더로 되돌렸습니다');
+    }
+
+    function showSaveResult(locLabel, names) {
+      const shown = [];
+      const n = names ? names.length : 0;
+      for (let i = 0; i < n && i < 3; i++) shown.push(names[i]);
+      const lines = ['저장 위치: 📁 ' + locLabel];
+      for (let i = 0; i < shown.length; i++) lines.push(shown[i]);
+      if (n > 3) lines.push('외 ' + (n - 3) + '건');
+      setBoxLines(saveResultBox, lines);
+      if (saveResultBox) saveResultBox.classList.add('show');
+      const barBits = ['저장됨 · 📁 ' + locLabel];
+      if (shown[0]) barBits.push(shown[0] + (n > 1 ? ' 외 ' + (n - 1) + '건' : ''));
+      if (pdfBarTitle && lastPdfBlob) {
+        pdfBarTitle.textContent = barBits.join(' · ');
+      }
+    }
+
+    async function persistPdfBytes(handle, fileName, bytes) {
+      if (handle) {
+        try {
+          return await writePdfToDir(handle, fileName, bytes);
+        } catch (_w) {
+          toast('폴더 저장 실패 · 기본 다운로드로 저장합니다');
+        }
+      }
+      triggerDownload(new Blob([bytes], { type: 'application/pdf' }), fileName);
+      return fileName;
+    }
+
+    async function resolveWritableDir() {
+      if (!saveDirHandle) return null;
+      const ok = await ensureDirPermission(saveDirHandle);
+      if (ok) return saveDirHandle;
+      toast('폴더 권한이 거부되었습니다 · 기본 다운로드로 저장합니다');
+      return null;
+    }
+
+    async function saveLastPdfToFolder() {
+      if (!lastPdfBlob) return;
+      const handle = await resolveWritableDir();
+      if (!handle) {
+        toast('폴더 저장을 취소했거나 권한이 없습니다 · 기본 다운로드로 저장합니다');
+        triggerDownload(lastPdfBlob, lastPdfName);
+        return;
+      }
+      try {
+        const buf = await lastPdfBlob.arrayBuffer();
+        const baseName = lastPdfPage
+          ? buildSaveFileName({ prefix: savePrefix, date: yyyymmdd(), docNo: lastPdfPage.docNo })
+          : (lastPdfName || stampName());
+        const name = await writePdfToDir(handle, baseName, new Uint8Array(buf));
+        showSaveResult(handle.name || folderDisplayName(), [name]);
+        toast('저장됨 · 📁 ' + (handle.name || folderDisplayName()) + ' / ' + name);
+      } catch (_e) {
+        toast('폴더 저장 실패 · 기본 다운로드로 저장합니다');
+        triggerDownload(lastPdfBlob, lastPdfName);
+      }
+    }
+
+    async function onPdfBarSave() {
+      if (!lastPdfBlob) return;
+      if (saveDirHandle) {
+        await saveLastPdfToFolder();
+        return;
+      }
+      openSaveSheet(lastPdfPage ? { page: lastPdfPage } : { raw: true });
+    }
+
+    async function confirmSaveFromSheet() {
+      if (saveSheetTarget && saveSheetTarget.raw) {
+        if (!lastPdfBlob) { toast('PDF가 준비되지 않았습니다'); return; }
+        persistPrefix(prefixInput ? prefixInput.value : savePrefix);
+        await withPdfLock(async () => {
+          const handle = await resolveWritableDir();
+          const loc = handle ? (handle.name || '지정 폴더') : folderDisplayName();
+          const name = lastPdfName || stampName();
+          const bytes = new Uint8Array(await lastPdfBlob.arrayBuffer());
+          const actual = await persistPdfBytes(handle, name, bytes);
+          presentPdf(bytes, actual, 'PDF 저장 완료 · ' + loc);
+          showSaveResult(loc, [actual]);
+          toast('저장 완료 · 📁 ' + loc + ' · 1개 파일');
+        });
+        return;
+      }
+      const sel = saveSheetSel();
       if (!sel.length) return;
+      persistPrefix(prefixInput ? prefixInput.value : savePrefix);
       await withPdfLock(async () => {
+        const prefix = currentPrefix();
+        const date = yyyymmdd();
+        const handle = await resolveWritableDir();
+        const loc = handle ? (handle.name || '지정 폴더') : folderDisplayName();
+        const saved = [];
         if (exportMerge && sel.length >= 2) {
           const merged = await buildMergedPdf(sel);
+          const name = buildSaveFileName({ prefix: prefix, date: date, mergeCount: sel.length });
+          lastMergedBytes = merged.bytes;
+          lastMergedName = name;
+          lastMergedKey = mergedSelKey(sel);
+          const actual = await persistPdfBytes(handle, name, merged.bytes);
+          saved.push(actual);
           const kb = Math.max(1, Math.round(merged.bytes.length / 1024));
-          presentPdf(merged.bytes, merged.name, '통합 PDF · ' + sel.length + '건 · ' + kb + ' KB');
-          triggerDownload(lastPdfBlob, lastPdfName);
+          presentPdf(merged.bytes, actual, '통합 PDF · ' + sel.length + '건 · ' + kb + ' KB');
         } else {
           let last = null;
           for (let i = 0; i < sel.length; i++) {
             const bytes = await buildSingleDocPdf(sel[i]);
-            last = { p: sel[i], bytes: bytes };
-            triggerDownload(new Blob([bytes], { type: 'application/pdf' }), sel[i].pdfName);
-            if (i < sel.length - 1) await waitMs(250);
+            const name = buildSaveFileName({ prefix: prefix, date: date, docNo: sel[i].docNo });
+            const actual = await persistPdfBytes(handle, name, bytes);
+            saved.push(actual);
+            last = { p: sel[i], bytes: bytes, name: actual };
+            if (!handle && i < sel.length - 1) await waitMs(250);
           }
           if (last) {
             const kb = Math.max(1, Math.round(last.bytes.length / 1024));
-            presentPdf(last.bytes, last.p.pdfName, '문서 #' + last.p.docNo + ' PDF · ' + kb + ' KB');
+            presentPdf(last.bytes, last.name, '문서 #' + last.p.docNo + ' PDF · ' + kb + ' KB');
           }
-          toast('선택한 ' + sel.length + '개 문서 개별 저장 완료');
         }
+        showSaveResult(loc, saved);
+        toast('저장 완료 · 📁 ' + loc + ' · ' + saved.length + '개 파일');
       });
+    }
+
+    async function saveViaShareFromSheet() {
+      const multiHint = "이 브라우저는 다중 파일 공유 미지원 · 1건씩 선택하거나 '1개 PDF 합치기'로 공유해 주세요";
+      const retryHint = 'PDF 준비 완료 · 파일 앱으로 위치 지정 버튼을 한 번 더 눌러주세요';
+      persistPrefix(prefixInput ? prefixInput.value : savePrefix);
+      const prefix = currentPrefix();
+      const date = yyyymmdd();
+      if (saveSheetTarget && saveSheetTarget.raw) {
+        if (!lastPdfBlob) { toast('PDF가 준비되지 않았습니다'); return; }
+        sharePdfFiles(
+          [new File([lastPdfBlob], lastPdfName || stampName(), { type: 'application/pdf' })],
+          lastPdfName || 'docscan', multiHint, retryHint
+        );
+        return;
+      }
+      const sel = saveSheetSel();
+      if (!sel.length) { toast('PDF로 변환할 문서를 선택하세요'); return; }
+      const useMerge = exportMerge && sel.length >= 2;
+      // 동기 fast-path: 캐시가 유효하면 User Activation이 살아있는 지금 바로 공유
+      if (useMerge) {
+        const key = mergedSelKey(sel);
+        if (lastMergedKey === key && lastMergedBytes && isPdfHeader(lastMergedBytes)) {
+          const name = buildSaveFileName({ prefix: prefix, date: date, mergeCount: sel.length });
+          lastMergedName = name;
+          sharePdfFiles([new File([lastMergedBytes], name, { type: 'application/pdf' })], name, multiHint, retryHint);
+          return;
+        }
+      } else {
+        let allCached = true;
+        for (let i = 0; i < sel.length; i++) {
+          if (!sel[i].pdfBytes || !isPdfHeader(sel[i].pdfBytes)) { allCached = false; break; }
+        }
+        if (allCached) {
+          const files = [];
+          for (let i = 0; i < sel.length; i++) {
+            files.push(new File([sel[i].pdfBytes], buildSaveFileName({ prefix: prefix, date: date, docNo: sel[i].docNo }), { type: 'application/pdf' }));
+          }
+          const last = sel[sel.length - 1];
+          const kb = Math.max(1, Math.round(last.pdfBytes.length / 1024));
+          presentPdf(last.pdfBytes, files[files.length - 1].name, '문서 #' + last.docNo + ' PDF · ' + kb + ' KB', last);
+          sharePdfFiles(files, 'docscan 문서 ' + files.length + '건', multiHint, retryHint);
+          return;
+        }
+      }
+      // 캐시 미스: 생성 후 공유. NotAllowedError 시 캐시는 유지되어 2번째 탭이 동기 공유로 성공
+      await withPdfLock(async () => {
+        if (useMerge) {
+          const merged = await buildMergedPdf(sel);
+          const name = buildSaveFileName({ prefix: prefix, date: date, mergeCount: sel.length });
+          lastMergedBytes = merged.bytes;
+          lastMergedName = name;
+          lastMergedKey = mergedSelKey(sel);
+          const kb = Math.max(1, Math.round(merged.bytes.length / 1024));
+          presentPdf(merged.bytes, name, '통합 PDF · ' + sel.length + '건 · ' + kb + ' KB');
+          await sharePdfFiles([new File([merged.bytes], name, { type: 'application/pdf' })], name, multiHint, retryHint);
+          return;
+        }
+        const files = [];
+        for (let i = 0; i < sel.length; i++) {
+          const bytes = await buildSingleDocPdf(sel[i]);
+          const name = buildSaveFileName({ prefix: prefix, date: date, docNo: sel[i].docNo });
+          files.push(new File([bytes], name, { type: 'application/pdf' }));
+        }
+        const last = sel[sel.length - 1];
+        if (last && last.pdfBytes) {
+          const kb = Math.max(1, Math.round(last.pdfBytes.length / 1024));
+          presentPdf(last.pdfBytes, files[files.length - 1].name, '문서 #' + last.docNo + ' PDF · ' + kb + ' KB', last);
+        }
+        await sharePdfFiles(files, 'docscan 문서 ' + files.length + '건', multiHint, retryHint);
+      });
+    }
+
+    function modalSaveSelected() {
+      openSaveSheet();
     }
 
     function mergedSelKey(list) {
       return list.map((x) => (x.docNo || '') + ':' + (x.applySeq || 0) + ':' + (x.filterMode || '') + ':' + (!!x.showOriginal)).join(',');
     }
 
-    async function sharePdfFiles(files, title, multiHint) {
+    async function sharePdfFiles(files, title, multiHint, retryHint) {
       if (!files || !files.length) return;
       let canMulti = false;
       if (typeof navigator.canShare === 'function') {
@@ -3241,7 +3987,7 @@
         } catch (e) {
           if (e && e.name === 'AbortError') return;
           if (e && e.name === 'NotAllowedError') {
-            toast('PDF 준비 완료 · 공유 버튼을 한 번 더 눌러주세요');
+            toast(retryHint || 'PDF 준비 완료 · 공유 버튼을 한 번 더 눌러주세요');
             return;
           }
           throw e;
@@ -3373,12 +4119,13 @@
     });
     startBtn.addEventListener('click', () => { startCamera(true); });
     shutter.addEventListener('click', () => { capturePage(); });
-    thumbBtn.addEventListener('click', () => { openModal(); });
+    thumbBtn.addEventListener('click', () => {
+      if (!pages.length) { openImportPicker(); return; }
+      openModal();
+    });
     pdfBtn.addEventListener('click', () => { openModal(); });
     openPdfBtn.addEventListener('click', () => { openPdf(); });
-    reDownload.addEventListener('click', () => {
-      if (lastPdfBlob) triggerDownload(lastPdfBlob, lastPdfName);
-    });
+    reDownload.addEventListener('click', () => { onPdfBarSave(); });
     shareBtn.addEventListener('click', () => { sharePdf(); });
     pdfBarClose.addEventListener('click', () => { hidePdfBar(); });
     modalClose.addEventListener('click', () => { closeModal(); });
@@ -3399,17 +4146,46 @@
       renderChrome();
       renderStrip();
     });
-    if (modeSplitBtn) modeSplitBtn.addEventListener('click', () => {
-      exportMerge = false;
-      renderSelectUi();
-    });
-    if (modeMergeBtn) modeMergeBtn.addEventListener('click', () => {
-      exportMerge = true;
-      renderSelectUi();
-    });
+    if (modeSplitBtn) modeSplitBtn.addEventListener('click', () => { setExportMerge(false); });
+    if (modeMergeBtn) modeMergeBtn.addEventListener('click', () => { setExportMerge(true); });
     if (modalOpenBtn) modalOpenBtn.addEventListener('click', () => { modalOpenSelected(); });
     if (modalSaveBtn) modalSaveBtn.addEventListener('click', () => { modalSaveSelected(); });
     if (modalShareBtn) modalShareBtn.addEventListener('click', () => { modalShareSelected(); });
+    if (importBtn) importBtn.addEventListener('click', () => { openImportPicker(); });
+    if (importInput) importInput.addEventListener('change', () => {
+      const files = importInput.files;
+      importGalleryFiles(files);
+      importInput.value = '';
+    });
+    if (saveSheetBackdrop) saveSheetBackdrop.addEventListener('click', () => { closeSaveSheet(); });
+    if (saveSheetClose) saveSheetClose.addEventListener('click', () => { closeSaveSheet(); });
+    if (saveModeSplit) saveModeSplit.addEventListener('click', () => { setExportMerge(false); });
+    if (saveModeMerge) saveModeMerge.addEventListener('click', () => { setExportMerge(true); });
+    if (saveFolderPick) saveFolderPick.addEventListener('click', () => { pickSaveFolder(); });
+    if (saveFolderChange) saveFolderChange.addEventListener('click', () => { pickSaveFolder(); });
+    if (saveFolderReset) saveFolderReset.addEventListener('click', () => { resetSaveFolder(); });
+    if (prefixInput) prefixInput.addEventListener('input', () => {
+      const cleaned = String(prefixInput.value || '').replace(/[/\\:*?"<>|]/g, '');
+      if (cleaned !== prefixInput.value) prefixInput.value = cleaned;
+      refreshSavePreview();
+    });
+    if (prefixInput) prefixInput.addEventListener('change', () => {
+      persistPrefix(prefixInput.value);
+      if (prefixInput) prefixInput.value = savePrefix;
+      refreshSavePreview();
+    });
+    if (savePresetRow) savePresetRow.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-prefix]') : null;
+      if (!t) return;
+      const v = t.getAttribute('data-prefix') || '';
+      persistPrefix(v);
+      if (prefixInput) prefixInput.value = savePrefix;
+      const chips = savePresetRow.querySelectorAll('[data-prefix]');
+      for (let i = 0; i < chips.length; i++) chips[i].classList.toggle('on', chips[i] === t);
+      refreshSavePreview();
+    });
+    if (confirmSaveBtn) confirmSaveBtn.addEventListener('click', () => { confirmSaveFromSheet(); });
+    if (saveViaShareBtn) saveViaShareBtn.addEventListener('click', () => { saveViaShareFromSheet(); });
     previewWrap.addEventListener('touchstart', (e) => {
       swipeIgnore = true;
       swipeLock = false;
@@ -3491,8 +4267,11 @@
       enhanceDocumentCanvas,
       autoDetectAndExtract,
       buildSingleDocPdf,
-      buildMergedPdf
+      buildMergedPdf,
+      buildSaveFileName
     };
+
+    restoreSaveDir();
 
     async function boot() {
       // 카메라 우선: ML 초기화(WASM)가 메인 스레드/버튼 클릭과 경합하지 않게 순차 실행

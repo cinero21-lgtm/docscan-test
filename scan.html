@@ -3521,9 +3521,8 @@
     async function addJpegPage(pdfDoc, blob) {
       const raw = await blob.arrayBuffer();
       const jpg = await pdfDoc.embedJpg(raw);
-      const landscape = jpg.width > jpg.height;
-      const pw = landscape ? A4_H : A4_W;
-      const ph = landscape ? A4_W : A4_H;
+      const pw = A4_W;
+      const ph = A4_H;
       const page = pdfDoc.addPage([pw, ph]);
       page.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: window.PDFLib.rgb(1, 1, 1) });
       const maxW = pw - PDF_MARGIN * 2;
@@ -4287,6 +4286,8 @@
     });
 
     window.__docscanTest = {
+      A4_W,
+      A4_H,
       refineCornersHighRes,
       trimResidualBorder,
       enhanceDocumentCanvas,
